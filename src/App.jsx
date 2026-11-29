@@ -9,44 +9,68 @@ import { ThemeProvider, CssBaseline, Box } from "@mui/material";
 import { HelmetProvider } from "react-helmet-async";
 import { theme } from "./theme";
 import "./App.css";
-import React, { useEffect, Suspense, lazy } from "react";
+import React, { Suspense, lazy } from "react";
 import PublicHeader from "./components/Header/PublicHeader";
+import PrivateHeader from "./components/Header/PrivateHeader";
 import BrandPageLoader from "./components/common/BrandPageLoader";
-import HomeBackgroundMusic from "./components/common/HomeBackgroundMusic";
-import { initStudentSessionSecurity } from "./auth/sessionSecurity";
 
 const Footer = lazy(() => import("./components/Footer/Footer"));
 const Home = lazy(() => import("./pages/Home"));
 const Team = lazy(() => import("./pages/Team"));
 const MarketplaceLogin = lazy(() => import("./pages/MarketplaceLogin"));
-const AdmissionApplication = lazy(() => import("./pages/AdmissionApplication"));
-const MeetOurTeam = lazy(() => import("./pages/MeetOurTeam"));
-const News = lazy(() => import("./pages/News"));
-const NewsDetail = lazy(() => import("./pages/NewsDetail"));
-const Brochures = lazy(() => import("./pages/Brochures"));
-const ProgrammeDetail = lazy(() => import("./pages/ProgrammeDetail"));
-const StudentPortal = lazy(() => import("./pages/StudentPortal"));
+const CustomerMap = lazy(() => import("./pages/CustomerMap"));
+const DriverHome = lazy(() => import("./pages/DriverHome"));
+const DriverSetup = lazy(() => import("./pages/DriverSetup"));
+const DriverMap = lazy(() => import("./pages/DriverMap"));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
 
-  useEffect(() => {
+  React.useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
 
   return null;
 }
 
+function readAuthUser() {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+}
+
 function AppLayout() {
   const location = useLocation();
+  const authUser = readAuthUser();
+  const hasToken = Boolean(localStorage.getItem("token"));
+  const isDriverSession =
+    hasToken && (authUser?.role === "driver" || authUser?.role === "admin");
+  const isCustomerSession =
+    hasToken &&
+    (authUser?.role === "customer" ||
+      (authUser?.role === "admin" && location.pathname.startsWith("/customer")));
+
+  const isPrivateDriverRoute =
+    location.pathname === "/driver" ||
+    (location.pathname.startsWith("/driver/") && location.pathname !== "/driver/map");
+  const isPrivateCustomerRoute = location.pathname.startsWith("/customer/");
+
   const hideHeader =
-    location.pathname === "/login" || location.pathname.startsWith("/student");
+    location.pathname === "/login" || location.pathname === "/driver/map";
+
+  const showPrivateHeader =
+    !hideHeader &&
+    ((isDriverSession && isPrivateDriverRoute) ||
+      (isCustomerSession && isPrivateCustomerRoute));
+  const showPublicHeader = !hideHeader && !showPrivateHeader;
 
   return (
     <>
       <ScrollToTop />
-      <HomeBackgroundMusic />
-      {!hideHeader && <PublicHeader />}
+      {showPrivateHeader ? <PrivateHeader /> : null}
+      {showPublicHeader ? <PublicHeader /> : null}
       <Box component="main" sx={{ flex: 1, width: "100%" }}>
         <Suspense fallback={<BrandPageLoader />}>
           <Routes>
@@ -61,54 +85,11 @@ function AppLayout() {
               }
             />
             <Route path="/team" element={<Navigate to="/about-us" replace />} />
-            <Route
-              path="/meet-our-team"
-              element={
-                <>
-                  <MeetOurTeam />
-                </>
-              }
-            />
-            <Route
-              path="/news"
-              element={
-                <>
-                  <News />
-                  <Footer />
-                </>
-              }
-            />
-            <Route
-              path="/news/:slug"
-              element={
-                <>
-                  <NewsDetail />
-                  <Footer />
-                </>
-              }
-            />
-            <Route
-              path="/brochures"
-              element={
-                <>
-                  <Brochures />
-                  <Footer />
-                </>
-              }
-            />
             <Route path="/login" element={<MarketplaceLogin />} />
-            <Route path="/student" element={<StudentPortal />} />
-            <Route path="/student/timetable" element={<StudentPortal />} />
-            <Route path="/student/timetable/day/:dateKey" element={<StudentPortal />} />
-            <Route path="/student/transcript" element={<StudentPortal />} />
-            <Route path="/student/fees" element={<StudentPortal />} />
-            <Route path="/student/library" element={<StudentPortal />} />
-            <Route path="/student/church" element={<StudentPortal />} />
-            <Route path="/student/programme" element={<StudentPortal />} />
-            <Route path="/student/assignments" element={<StudentPortal />} />
-            <Route path="/student/settings" element={<StudentPortal />} />
-            <Route path="/admission/apply" element={<AdmissionApplication />} />
-            <Route path="/programmes/:id" element={<ProgrammeDetail />} />
+            <Route path="/customer/map" element={<CustomerMap />} />
+            <Route path="/driver" element={<DriverHome />} />
+            <Route path="/driver/setup" element={<DriverSetup />} />
+            <Route path="/driver/map" element={<DriverMap />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
@@ -118,10 +99,6 @@ function AppLayout() {
 }
 
 function App() {
-  useEffect(() => {
-    initStudentSessionSecurity();
-  }, []);
-
   return (
     <HelmetProvider>
       <ThemeProvider theme={theme}>

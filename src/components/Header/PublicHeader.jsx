@@ -540,7 +540,7 @@ export default function PublicHeader() {
               })}
             </Box>
 
-            {/* Student portal — far right */}
+            {/* Auth actions */}
             <Box
               sx={{
                 display: { xs: "none", md: "flex" },

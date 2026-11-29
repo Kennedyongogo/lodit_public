@@ -4,7 +4,6 @@ import HeroSection from "../components/Home/HeroSection";
 import { HOME } from "../components/Home/homeShared";
 
 const ServicesSection = lazy(() => import("../components/Home/ServicesSection"));
-const NewsSection = lazy(() => import("../components/Home/NewsSection"));
 const Footer = lazy(() => import("../components/Footer/Footer"));
 
 export default function Home() {
@@ -21,7 +20,6 @@ export default function Home() {
       <HeroSection />
       <Suspense fallback={null}>
         <ServicesSection />
-        <NewsSection />
         <Footer />
       </Suspense>
     </Box>

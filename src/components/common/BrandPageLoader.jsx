@@ -5,7 +5,7 @@ import { BRAND } from "../../brand";
 
 export default function BrandPageLoader({
   message = "Preparing your experience...",
-  submessage = "Loading pages and resources for students.",
+  submessage = "Loading LODIT logistics pages and resources.",
 }) {
   return (
     <Box

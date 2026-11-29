@@ -130,16 +130,8 @@ export default function MarketplaceLogin() {
       setRegisterAs(asFromQuery);
     }
 
-    const registered = searchParams.get("registered");
-    if (registered === "1") {
-      void Swal.fire({
-        icon: "success",
-        title: "Account created",
-        text: "Sign in with your email and password to continue.",
-        confirmButtonColor: HOME.green,
-        timer: 2200,
-        showConfirmButton: false,
-      });
+    // Strip registered flag quietly — success toast is only shown in handleRegister
+    if (searchParams.get("registered") === "1") {
       const next = new URLSearchParams(searchParams);
       next.delete("registered");
       next.delete("mode");
@@ -247,7 +239,14 @@ export default function MarketplaceLogin() {
         timer: 1600,
         showConfirmButton: false,
       });
-      navigate("/");
+
+      if (user.role === "driver") {
+        navigate("/driver", { replace: true });
+      } else if (user.role === "customer" || user.role === "admin") {
+        navigate("/customer/map", { replace: true });
+      } else {
+        navigate("/", { replace: true });
+      }
     } catch (err) {
       await Swal.fire({
         icon: "error",
@@ -282,6 +281,7 @@ export default function MarketplaceLogin() {
           email: identifier.trim().toLowerCase(),
           phone: phone.trim(),
           password,
+          role: registerAs === "driver" ? "driver" : "customer",
         }),
       });
       const data = await res.json();
@@ -302,7 +302,7 @@ export default function MarketplaceLogin() {
       });
 
       navigate(
-        `/login?registered=1&email=${encodeURIComponent(identifier.trim().toLowerCase())}`,
+        `/login?email=${encodeURIComponent(identifier.trim().toLowerCase())}`,
         { replace: true }
       );
       setPassword("");

@@ -35,7 +35,7 @@ const FOOTER_LINKS = [
   { label: "Home", path: "/" },
   { label: "Services", path: "/", sectionId: "services" },
   { label: "About Us", path: "/about-us" },
-  { label: "Student Portal", path: "/login" },
+  { label: "Login", path: "/login" },
 ];
 
 const SOCIAL = [
@@ -150,7 +150,7 @@ export default function Footer() {
                 lineHeight: 1.4,
               }}
             >
-              Shaping skilled, compassionate healthcare professionals
+              Smarter logistics. A faster Kenya.
             </Typography>
           </Box>
 
