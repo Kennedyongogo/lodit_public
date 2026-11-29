@@ -14,7 +14,6 @@ import {
   ArrowForwardRounded,
   PhoneRounded,
   PlaceOutlined,
-  AccessTimeOutlined,
   EmailOutlined,
 } from "@mui/icons-material";
 import BrandLogoMark from "../common/BrandLogoMark";
@@ -34,10 +33,8 @@ const TikTokIcon = ({ sx, ...props }) => (
 
 const FOOTER_LINKS = [
   { label: "Home", path: "/" },
-  { label: "Programmes", path: "/", sectionId: "programmes" },
+  { label: "Services", path: "/", sectionId: "services" },
   { label: "About Us", path: "/about-us" },
-  { label: "News & Events", path: "/news" },
-  { label: "Brochures", path: "/brochures" },
   { label: "Student Portal", path: "/login" },
 ];
 
@@ -187,7 +184,7 @@ export default function Footer() {
           <Box>
             <Typography sx={sectionLabelSx}>Got questions? Call us</Typography>
             <Link
-              href="tel:+2540711954609"
+              href="tel:+254704135317"
               underline="none"
               sx={{
                 display: "inline-flex",
@@ -200,7 +197,7 @@ export default function Footer() {
               }}
             >
               <PhoneRounded sx={{ fontSize: 18, color: HOME.goldMuted }} />
-              +254 0711 954609
+              0704 135317
             </Link>
           </Box>
 
@@ -212,20 +209,13 @@ export default function Footer() {
                 <Typography sx={bodySx}>Kendu, Kenya, 20-40301</Typography>
               </Stack>
               <Stack direction="row" spacing={1} alignItems="flex-start">
-                <AccessTimeOutlined sx={{ fontSize: 18, color: HOME.goldMuted, mt: 0.15 }} />
-                <Box>
-                  <Typography sx={bodySx}>Monday – Friday: 9:00–20:00</Typography>
-                  <Typography sx={bodySx}>Saturday: 11:00–15:00</Typography>
-                </Box>
-              </Stack>
-              <Stack direction="row" spacing={1} alignItems="flex-start">
                 <EmailOutlined sx={{ fontSize: 18, color: HOME.goldMuted, mt: 0.15 }} />
                 <Link
-                  href="mailto:kendunursing@yahoo.com"
+                  href="mailto:loditlogistics@gmail.com"
                   underline="hover"
                   sx={{ ...bodySx, color: "#fff", fontWeight: 600 }}
                 >
-                  kendunursing@yahoo.com
+                  loditlogistics@gmail.com
                 </Link>
               </Stack>
             </Stack>
@@ -281,17 +271,6 @@ export default function Footer() {
         >
           <Typography sx={{ color: "rgba(255,255,255,0.65)", fontSize: "0.8rem", textAlign: "center" }}>
             © {year} {HOME.name}. All rights reserved.
-          </Typography>
-          <Typography
-            sx={{
-              color: HOME.goldMuted,
-              fontWeight: 700,
-              fontSize: "0.75rem",
-              letterSpacing: "0.02em",
-              textAlign: "center",
-            }}
-          >
-            Developed by Carlvyne Technologies Ltd
           </Typography>
         </Stack>
       </Box>

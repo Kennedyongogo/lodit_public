@@ -8,24 +8,24 @@ export {
 
 export const HOME = {
   ...BRAND,
-  cream: "#faf8f4",
-  warmWhite: "#fffcf8",
-  sky: "#f0f4fa",
-  mist: "#e8eef6",
-  ink: "#1a2638",
-  inkMuted: "rgba(8, 22, 43, 0.72)",
-  inkSoft: "rgba(8, 22, 43, 0.55)",
-  border: "rgba(12, 35, 64, 0.1)",
-  borderGold: "rgba(201, 162, 39, 0.35)",
-  shadowSm: "0 8px 24px rgba(8, 22, 43, 0.08)",
-  shadowMd: "0 16px 40px rgba(8, 22, 43, 0.12)",
-  shadowLg: "0 24px 56px rgba(8, 22, 43, 0.16)",
+  cream: "#FFFFFF",
+  warmWhite: "#F7F9FC",
+  sky: "#F0F4FA",
+  mist: "#E6EDF5",
+  ink: "#0B1F3A",
+  inkMuted: "rgba(11, 31, 58, 0.72)",
+  inkSoft: "rgba(11, 31, 58, 0.55)",
+  border: "rgba(11, 31, 58, 0.1)",
+  borderGold: "rgba(241, 90, 34, 0.35)",
+  shadowSm: "0 8px 24px rgba(11, 31, 58, 0.08)",
+  shadowMd: "0 16px 40px rgba(11, 31, 58, 0.12)",
+  shadowLg: "0 24px 56px rgba(11, 31, 58, 0.16)",
   heroOverlay:
-    "linear-gradient(180deg, rgba(8,22,43,0.38) 0%, rgba(8,22,43,0.12) 42%, rgba(8,22,43,0.06) 62%, rgba(8,22,43,0.32) 100%)",
-  heroBackground: `linear-gradient(165deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 38%, ${BRAND.navyMid} 72%, ${BRAND.green} 100%)`,
+    "linear-gradient(180deg, rgba(6,20,40,0.38) 0%, rgba(6,20,40,0.12) 42%, rgba(6,20,40,0.06) 62%, rgba(6,20,40,0.32) 100%)",
+  heroBackground: `linear-gradient(165deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 42%, ${BRAND.navyMid} 100%)`,
   heroBackgroundAccent: `
-    radial-gradient(ellipse 70% 55% at 88% 12%, rgba(200, 168, 64, 0.2) 0%, transparent 58%),
-    radial-gradient(ellipse 55% 45% at 8% 88%, rgba(27, 94, 168, 0.25) 0%, transparent 52%)
+    radial-gradient(ellipse 70% 55% at 88% 12%, rgba(241, 90, 34, 0.22) 0%, transparent 58%),
+    radial-gradient(ellipse 55% 45% at 8% 88%, rgba(22, 50, 90, 0.28) 0%, transparent 52%)
   `,
   heroSplitWhite: "#ffffff",
   heroSplitGreen: BRAND.green,
@@ -33,7 +33,7 @@ export const HOME = {
   heroSplitGreenLight: BRAND.greenLight,
   navyGradient: `linear-gradient(135deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 55%, ${BRAND.navyMid} 100%)`,
   goldGradient: `linear-gradient(135deg, ${BRAND.gold} 0%, ${BRAND.goldMuted} 100%)`,
-  fontDisplay: '"Cormorant Garamond", Georgia, serif',
+  fontDisplay: '"Plus Jakarta Sans", "Open Sans", system-ui, sans-serif',
   fontBody: '"Plus Jakarta Sans", "Open Sans", system-ui, sans-serif',
 };
 

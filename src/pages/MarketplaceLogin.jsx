@@ -19,18 +19,18 @@ import {
   VisibilityOff,
   Clear,
   ArrowBack,
-  SchoolOutlined,
-  DescriptionOutlined,
-  MarkEmailReadOutlined,
-  CheckCircleOutline,
+  PhotoCameraOutlined,
+  BookmarkAddedOutlined,
+  LocalShippingOutlined,
+  TrackChangesOutlined,
 } from "@mui/icons-material";
 import Swal from "sweetalert2";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 import useAdmissionWindow from "../hooks/useAdmissionWindow";
 
-const LOGIN_CIRCLE_LEFT = "/images/kendu%202.jpg";
-const LOGIN_CIRCLE_RIGHT = "/images/kendu%201.jpg";
-const LOGIN_PANEL_BG = "/images/kendu%203.jpg";
+const LOGIN_CIRCLE_LEFT = "/images/services/real/marketplace-booking.jpg";
+const LOGIN_CIRCLE_RIGHT = "/images/services/real/delivery-management.jpg";
+const LOGIN_PANEL_BG = "/images/services/real/enterprise-logistics.jpg";
 
 const fadeUp = keyframes`
   from { opacity: 0; transform: translateY(18px); }
@@ -88,10 +88,10 @@ const labelSx = {
 };
 
 const STEPS = [
-  { label: "Apply", icon: <SchoolOutlined sx={{ fontSize: 15 }} /> },
-  { label: "Submit", icon: <DescriptionOutlined sx={{ fontSize: 15 }} /> },
-  { label: "Offer", icon: <MarkEmailReadOutlined sx={{ fontSize: 15 }} /> },
-  { label: "Enroll", icon: <CheckCircleOutline sx={{ fontSize: 15 }} /> },
+  { label: "Capture", icon: <PhotoCameraOutlined sx={{ fontSize: 15 }} /> },
+  { label: "Book", icon: <BookmarkAddedOutlined sx={{ fontSize: 15 }} /> },
+  { label: "Move", icon: <LocalShippingOutlined sx={{ fontSize: 15 }} /> },
+  { label: "Track", icon: <TrackChangesOutlined sx={{ fontSize: 15 }} /> },
 ];
 
 export default function MarketplaceLogin() {
@@ -115,8 +115,8 @@ export default function MarketplaceLogin() {
         icon: "warning",
         title: "Account suspended",
         html:
-          "<p style='margin:0;line-height:1.5;'>Your student account is <strong>suspended</strong> and cannot stay signed in.</p>" +
-          "<p style='margin:12px 0 0;line-height:1.5;'>Contact the academic office to have the suspension lifted.</p>",
+          "<p style='margin:0;line-height:1.5;'>Your account is <strong>suspended</strong> and cannot stay signed in.</p>" +
+          "<p style='margin:12px 0 0;line-height:1.5;'>Contact support to have the suspension lifted.</p>",
         confirmButtonColor: HOME.green,
         confirmButtonText: "Understood",
       });
@@ -124,7 +124,7 @@ export default function MarketplaceLogin() {
       void Swal.fire({
         icon: "info",
         title: "Account inactive",
-        text: "This account is inactive. Contact the school if you should have access.",
+        text: "This account is inactive. Contact support if you should have access.",
         confirmButtonColor: HOME.green,
       });
     } else if (reason === "idle_timeout") {
@@ -145,7 +145,7 @@ export default function MarketplaceLogin() {
       Swal.fire({
         icon: "warning",
         title: "Missing details",
-        text: "Enter your email or admission number and password.",
+        text: "Enter your email and password.",
         confirmButtonColor: HOME.green,
       });
       return;
@@ -193,8 +193,8 @@ export default function MarketplaceLogin() {
           icon: "warning",
           title: "Account suspended",
           html:
-            "<p style='margin:0;line-height:1.5;'>Your student account is <strong>suspended</strong> and cannot sign in.</p>" +
-            "<p style='margin:12px 0 0;line-height:1.5;'>Contact the academic office to have the suspension lifted.</p>",
+            "<p style='margin:0;line-height:1.5;'>Your account is <strong>suspended</strong> and cannot sign in.</p>" +
+            "<p style='margin:12px 0 0;line-height:1.5;'>Contact support to have the suspension lifted.</p>",
           confirmButtonColor: HOME.green,
           confirmButtonText: "Understood",
         });
@@ -202,7 +202,7 @@ export default function MarketplaceLogin() {
         await Swal.fire({
           icon: "info",
           title: "Account inactive",
-          text: err.message || "This account is inactive. Contact the school if you should have access.",
+          text: err.message || "This account is inactive. Contact support if you should have access.",
           confirmButtonColor: HOME.green,
         });
       } else {
@@ -325,7 +325,7 @@ export default function MarketplaceLogin() {
             <Box
               component="img"
               src={BRAND_LOGO_SRC}
-              alt="KASMS"
+              alt="LODIT"
               sx={{
                 height: { md: 38, lg: 44 },
                 width: "auto",
@@ -339,7 +339,7 @@ export default function MarketplaceLogin() {
           <Box
             component="img"
             src={BRAND_LOGO_SRC}
-            alt="KASMS"
+            alt="LODIT"
             sx={{
               display: { xs: "block", md: "none" },
               height: 36,
@@ -363,7 +363,7 @@ export default function MarketplaceLogin() {
               [MICRO]: { display: "none" },
             }}
           >
-            Student portal
+            Logistics marketplace access
           </Typography>
 
           <Typography
@@ -381,7 +381,7 @@ export default function MarketplaceLogin() {
               [MICRO]: { fontSize: "1.55rem", mb: 0.75 },
             }}
           >
-            KASMS
+            LODIT
           </Typography>
 
           <Typography
@@ -395,18 +395,18 @@ export default function MarketplaceLogin() {
               [MICRO]: { display: "none" },
             }}
           >
-            Sign in with your email or admission number.
+            Sign in to manage bookings, deliveries, and transporter operations.
           </Typography>
 
           <Box component="form" onSubmit={handleLogin} noValidate>
             <Box sx={{ mb: { xs: 1.5, md: 1.35, lg: 1.6 }, [SHORT]: { mb: 1 } }}>
               <Typography component="label" htmlFor="login-identifier" sx={{ ...labelSx, mb: { md: 0.55, lg: 0.75 } }}>
-                Email or admission number
+                Email
               </Typography>
               <TextField
                 id="login-identifier"
                 fullWidth
-                placeholder="you@example.com or ADM-2026-001"
+                placeholder="you@example.com"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 InputProps={{
@@ -582,7 +582,7 @@ export default function MarketplaceLogin() {
               textOverflow: "ellipsis",
             }}
           >
-            Kendu Adventist School of Medical Sciences
+            LODIT Logistics
           </Typography>
           <Typography
             sx={{
@@ -595,11 +595,11 @@ export default function MarketplaceLogin() {
           >
             Trouble signing in?{" "}
             <Link
-              href="mailto:kendunursing@yahoo.com?subject=Student%20portal%20sign-in%20help"
+              href="mailto:loditlogistics@gmail.com?subject=LODIT%20login%20help"
               underline="hover"
               sx={{ color: HOME.green, fontWeight: 700 }}
             >
-              Contact the registrar&apos;s office
+              Contact support
             </Link>
           </Typography>
         </Box>
@@ -677,7 +677,7 @@ export default function MarketplaceLogin() {
               textShadow: "0 12px 40px rgba(0,0,0,0.25)",
             }}
           >
-            Train where care meets calling.
+            Move goods faster with confidence.
           </Typography>
           <Typography
             sx={{
@@ -688,7 +688,7 @@ export default function MarketplaceLogin() {
               maxWidth: 400,
             }}
           >
-            Clinical excellence. Adventist values. Your pathway into medical sciences.
+            Intelligent matching, transparent pricing, and real-time delivery visibility.
           </Typography>
         </Box>
 
@@ -731,7 +731,7 @@ export default function MarketplaceLogin() {
               <Box
                 component="img"
                 src={LOGIN_CIRCLE_LEFT}
-                alt="KASMS learning"
+                alt="LODIT logistics booking"
                 sx={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center" }}
               />
             </Box>
@@ -755,7 +755,7 @@ export default function MarketplaceLogin() {
               <Box
                 component="img"
                 src={LOGIN_CIRCLE_RIGHT}
-                alt="KASMS graduates"
+                alt="LODIT delivery operations"
                 sx={{
                   width: "100%",
                   height: "100%",
@@ -920,7 +920,7 @@ export default function MarketplaceLogin() {
               [TINY]: { display: "none" },
             }}
           >
-            Student portal
+            Logistics marketplace access
           </Typography>
           <Typography
             sx={{
@@ -931,7 +931,7 @@ export default function MarketplaceLogin() {
               lineHeight: 1.15,
             }}
           >
-            KASMS
+            LODIT
           </Typography>
         </Box>
       </Box>

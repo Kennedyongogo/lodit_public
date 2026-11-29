@@ -22,9 +22,7 @@ import {
   Menu as MenuIcon,
   Close,
   Groups,
-  MenuBookOutlined,
-  CampaignOutlined,
-  PictureAsPdfOutlined,
+  LocalShippingRounded,
 } from "@mui/icons-material";
 import { useNavigate, useLocation } from "react-router-dom";
 import BrandLogoMark from "../common/BrandLogoMark";
@@ -58,27 +56,15 @@ export default function PublicHeader() {
         color: BRAND.gold,
       },
       {
-        label: "Programmes",
-        icon: <MenuBookOutlined />,
-        sectionId: "programmes",
+        label: "Services",
+        icon: <LocalShippingRounded />,
+        sectionId: "services",
         color: BRAND.gold,
       },
       {
         label: "About Us",
         icon: <Groups />,
         route: "/about-us",
-        color: BRAND.gold,
-      },
-      {
-        label: "News",
-        icon: <CampaignOutlined />,
-        route: "/news",
-        color: BRAND.gold,
-      },
-      {
-        label: "Brochures",
-        icon: <PictureAsPdfOutlined />,
-        route: "/brochures",
         color: BRAND.gold,
       },
     ],
@@ -294,7 +280,7 @@ export default function PublicHeader() {
                 ? "transparent"
                 : BRAND.surface,
           backgroundImage: isSplitHeroHeader
-            ? `linear-gradient(90deg, #ffffff 0%, #ffffff 44%, ${BRAND.green} 56%, ${BRAND.green} 100%)`
+            ? `linear-gradient(90deg, #ffffff 0%, #ffffff 44%, ${BRAND.navy} 56%, ${BRAND.navy} 100%)`
             : "none",
           backdropFilter:
             (location.pathname === "/") && isAtTop ? "none" : "blur(12px)",
@@ -372,34 +358,38 @@ export default function PublicHeader() {
                   <BrandLogoMark
                     size={52}
                     sx={{
-                      height: { xs: 40, sm: 44, md: 48 },
-                      width: { xs: 40, sm: 44, md: 48 },
+                      height: { xs: 36, sm: 40, md: 44 },
+                      width: "auto",
+                      maxWidth: { xs: 140, sm: 170, md: 200 },
                       flexShrink: 0,
                       filter: "none",
+                      borderRadius: 1,
+                      overflow: "hidden",
                     }}
                     imgSx={{
-                      width: "100%",
+                      width: "auto",
                       height: "100%",
-                      objectFit: "cover",
-                      borderRadius: "50%",
+                      objectFit: "contain",
+                      borderRadius: 1,
                     }}
                   />
                   <Typography
                     component="span"
                     sx={{
-                      fontFamily: '"Cormorant Garamond", Georgia, serif',
-                      fontSize: { xs: "0.68rem", sm: "0.78rem", md: "0.92rem", lg: "1rem" },
-                      fontWeight: 700,
+                      fontFamily: '"Plus Jakarta Sans", "Open Sans", system-ui, sans-serif',
+                      fontSize: { xs: "0.78rem", sm: "0.88rem", md: "0.95rem", lg: "1.05rem" },
+                      fontWeight: 800,
                       lineHeight: 1.15,
-                      letterSpacing: "0.01em",
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
                       color: brandOnWhiteSide
                         ? BRAND.navy
                         : (isHeaderTransparent && isHeaderVisible) || (!scrolled && isHomePage)
                           ? "#fff"
                           : BRAND.navy,
                       textShadow: "none",
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
+                      display: { xs: "none", sm: "-webkit-box" },
+                      WebkitLineClamp: 1,
                       WebkitBoxOrient: "vertical",
                       overflow: "hidden",
                       minWidth: 0,
@@ -589,7 +579,32 @@ export default function PublicHeader() {
                   },
                 }}
               >
-                Student Portal
+                Login
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => navigate("/login?mode=register")}
+                sx={{
+                  px: 2.2,
+                  py: 1.15,
+                  fontSize: "0.875rem",
+                  fontWeight: 700,
+                  borderRadius: 2,
+                  color: BRAND.navyDeep,
+                  borderColor: BRAND.navyDeep,
+                  textTransform: "none",
+                  borderWidth: 1.5,
+                  bgcolor: "rgba(255,255,255,0.88)",
+                  transition: "all 0.3s ease",
+                  "&:hover": {
+                    borderColor: BRAND.gold,
+                    color: BRAND.gold,
+                    bgcolor: "#fff",
+                    transform: "translateY(-2px)",
+                  },
+                }}
+              >
+                Register
               </Button>
             </Box>
 
@@ -814,7 +829,36 @@ export default function PublicHeader() {
                 },
               }}
             >
-              Student Portal
+              Login
+            </Button>
+            <Button
+              variant="outlined"
+              fullWidth
+              onClick={() => {
+                setMobileMenuOpen(false);
+                navigate("/login?mode=register");
+              }}
+              sx={{
+                px: 3,
+                py: 1.35,
+                fontSize: "0.875rem",
+                fontWeight: 700,
+                borderRadius: 2,
+                color: BRAND.navyDeep,
+                borderColor: BRAND.navyDeep,
+                textTransform: "none",
+                borderWidth: 1.5,
+                bgcolor: "rgba(255,255,255,0.9)",
+                transition: "all 0.3s ease",
+                "&:hover": {
+                  borderColor: BRAND.gold,
+                  color: BRAND.gold,
+                  bgcolor: "#fff",
+                  transform: "translateY(-2px)",
+                },
+              }}
+            >
+              Register
             </Button>
           </Stack>
         </Box>

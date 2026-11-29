@@ -1,9 +1,9 @@
 import React from "react";
 import { Box } from "@mui/material";
-import { BRAND_LOGO_SRC } from "../../brand";
+import { BRAND, BRAND_LOGO_SRC } from "../../brand";
 
 /**
- * Full Elimu Plus lockup (crest + wordmark). `size` is target height in px; width follows aspect ratio.
+ * LODIT lockup. `size` is target height in px; width follows aspect ratio.
  */
 export default function BrandLogoMark({ size = 46, sx, imgSx }) {
   return (
@@ -21,7 +21,7 @@ export default function BrandLogoMark({ size = 46, sx, imgSx }) {
       <Box
         component="img"
         src={BRAND_LOGO_SRC}
-        alt="Kendu Adventist School of Medical Sciences"
+        alt={BRAND.name}
         sx={{
           height: "100%",
           width: "auto",

@@ -1,66 +1,57 @@
-import React, { useEffect, useState } from "react";
-import { Typography, Box, Button, Stack } from "@mui/material";
+import React, { useEffect } from "react";
+import { Typography, Box, Button, Stack, useMediaQuery, useTheme } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
-import SchoolRoundedIcon from "@mui/icons-material/SchoolRounded";
-import MedicalServicesRoundedIcon from "@mui/icons-material/MedicalServicesRounded";
-import FavoriteRoundedIcon from "@mui/icons-material/FavoriteRounded";
-import WorkOutlineRoundedIcon from "@mui/icons-material/WorkOutlineRounded";
-import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
-import HandshakeRoundedIcon from "@mui/icons-material/HandshakeRounded";
+import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
+import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
+import RouteRoundedIcon from "@mui/icons-material/RouteRounded";
+import HubRoundedIcon from "@mui/icons-material/HubRounded";
+import BusinessRoundedIcon from "@mui/icons-material/BusinessRounded";
+import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
 import { useNavigate } from "react-router-dom";
 import { BRAND } from "../../brand";
 import { HOME } from "./homeShared";
-import HeroUpcomingActivities from "./HeroUpcomingActivities";
-import useAdmissionWindow from "../../hooks/useAdmissionWindow";
 
-const SLIDE_INTERVAL_MS = 6500;
-const SLIDE_CROSSFADE_MS = 1800;
+const HERO_VIDEO_SRC = "/videos/lodit-services-overview.mp4";
+const HERO_VIDEO_ALT =
+  "LODIT logistics services overview — marketplace booking, cargo intelligence, vehicle matching, pricing, delivery, fleet tools, enterprise logistics, and analytics";
 
 const HERO_FEATURES = [
   {
-    icon: SchoolRoundedIcon,
-    title: "Faith-Based Education",
-    subtitle: "Rooted in Christian values",
+    icon: PhotoCameraRoundedIcon,
+    title: "Capture & Quote",
+    subtitle: "Photo cargo, get intelligent pricing",
   },
   {
-    icon: MedicalServicesRoundedIcon,
-    title: "Practical Training",
-    subtitle: "Hands-on clinical experience",
+    icon: HubRoundedIcon,
+    title: "Smart Matching",
+    subtitle: "Verified vehicles for every load",
   },
   {
-    icon: FavoriteRoundedIcon,
-    title: "Compassionate Care",
-    subtitle: "Putting patients first",
+    icon: RouteRoundedIcon,
+    title: "Book & Track",
+    subtitle: "Follow delivery until it arrives",
   },
 ];
 
 const HERO_STATS = [
   {
-    value: "98%",
-    label: "Graduate Employment Rate",
-    description: "Our graduates are making a difference worldwide",
-    icon: WorkOutlineRoundedIcon,
+    value: "8",
+    label: "Core Services",
+    description: "From booking to fleet intelligence",
+    icon: LocalShippingRoundedIcon,
   },
   {
-    value: "500+",
-    label: "Healthcare Professionals Trained",
-    description: "Empowering the next generation of medical leaders",
-    icon: GroupsRoundedIcon,
+    value: "AI",
+    label: "Cargo Intelligence",
+    description: "Estimate size, weight and vehicle fit",
+    icon: InsightsRoundedIcon,
   },
   {
-    value: "15+",
-    label: "Clinical Partnerships",
-    description: "Collaborating with hospitals and health centres",
-    icon: HandshakeRoundedIcon,
+    value: "B2B",
+    label: "Enterprise Ready",
+    description: "Bulk moves, spend control and reports",
+    icon: BusinessRoundedIcon,
   },
-];
-
-const HERO_IMAGES = [
-  { file: "kendu 1.jpg", alt: "Graduates celebrating at Kendu Adventist School of Medical Sciences" },
-  { file: "kendu 2.jpg", alt: "Medical student practicing clinical skills on a training mannequin" },
-  { file: "kendu 3.jpg", alt: "Students learning in a classroom at Kendu Adventist School of Medical Sciences" },
-  { file: "kendu 4.jpg", alt: "School sports field and campus grounds at Kendu Adventist School of Medical Sciences" },
 ];
 
 const primaryCtaSx = {
@@ -70,16 +61,16 @@ const primaryCtaSx = {
   fontSize: { xs: "0.72rem", md: "0.76rem" },
   letterSpacing: "0.05em",
   color: "#fff",
-  bgcolor: HOME.heroSplitGreen,
+  bgcolor: BRAND.gold,
   borderRadius: "12px",
   px: { xs: 2, md: 2.75 },
   py: { xs: 1, md: 1.15 },
-  boxShadow: "0 10px 24px rgba(27, 94, 168, 0.35)",
+  boxShadow: "0 10px 24px rgba(241, 90, 34, 0.35)",
   transition: "transform 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease",
   "&:hover": {
-    bgcolor: HOME.heroSplitGreenDark,
+    bgcolor: BRAND.goldMuted,
     transform: "translateY(-3px)",
-    boxShadow: "0 16px 32px rgba(27, 94, 168, 0.45)",
+    boxShadow: "0 16px 32px rgba(241, 90, 34, 0.45)",
   },
 };
 
@@ -88,29 +79,48 @@ const secondaryCtaSx = {
   fontFamily: HOME.fontBody,
   fontWeight: 700,
   fontSize: { xs: "0.8rem", md: "0.85rem" },
-  color: BRAND.gold,
+  color: BRAND.navy,
   bgcolor: "#fff",
-  border: `2px solid ${BRAND.gold}`,
+  border: `2px solid ${BRAND.navy}`,
   borderRadius: "12px",
   px: { xs: 2, md: 2.5 },
   py: { xs: 0.95, md: 1.05 },
-  transition: "transform 0.25s ease, color 0.25s ease, border-color 0.25s ease",
+  transition: "transform 0.25s ease, color 0.25s ease, border-color 0.25s ease, background-color 0.25s ease",
   "&:hover": {
     bgcolor: "#fff",
-    color: HOME.heroSplitGreen,
-    borderColor: HOME.heroSplitGreen,
+    color: BRAND.gold,
+    borderColor: BRAND.gold,
     transform: "translateY(-3px)",
   },
 };
 
-function heroImageSrc(filename) {
-  return `/images/${encodeURIComponent(filename)}`;
+function HeroVideo() {
+  return (
+    <Box
+      component="video"
+      src={HERO_VIDEO_SRC}
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      aria-label={HERO_VIDEO_ALT}
+      sx={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        objectPosition: "center",
+        display: "block",
+      }}
+    />
+  );
 }
 
 /**
  * Desktop-only layered curved split (md+).
- * Gold rim → green curved panel → photo with matching left curve.
- * Small screens keep the stacked layout and never render this.
+ * Orange rim → navy curved panel → video with matching left curve.
  */
 function HeroDesktopCurvedSplit({ children }) {
   return (
@@ -124,7 +134,6 @@ function HeroDesktopCurvedSplit({ children }) {
         overflow: "hidden",
       }}
     >
-      {/* Gold rim (slightly larger so a gold edge peeks out) */}
       <Box
         sx={{
           position: "absolute",
@@ -134,11 +143,10 @@ function HeroDesktopCurvedSplit({ children }) {
           width: "56%",
           bgcolor: BRAND.gold,
           borderRadius: "100% 0 0 100%",
-          boxShadow: `-8px 0 28px rgba(200, 168, 64, 0.4)`,
+          boxShadow: `-8px 0 28px rgba(241, 90, 34, 0.4)`,
         }}
       />
 
-      {/* Dark green curved panel */}
       <Box
         sx={{
           position: "absolute",
@@ -146,12 +154,11 @@ function HeroDesktopCurvedSplit({ children }) {
           right: 0,
           bottom: "-10%",
           width: "55.2%",
-          bgcolor: HOME.heroSplitGreenDark,
+          bgcolor: BRAND.navyDeep,
           borderRadius: "100% 0 0 100%",
         }}
       />
 
-      {/* Mid green depth layer */}
       <Box
         sx={{
           position: "absolute",
@@ -159,13 +166,12 @@ function HeroDesktopCurvedSplit({ children }) {
           right: 0,
           bottom: "-6%",
           width: "53.5%",
-          bgcolor: HOME.heroSplitGreen,
+          bgcolor: BRAND.navy,
           borderRadius: "100% 0 0 100%",
-          opacity: 0.5,
+          opacity: 0.55,
         }}
       />
 
-      {/* Photo sits inside the green curve */}
       <Box
         sx={{
           position: "absolute",
@@ -175,8 +181,9 @@ function HeroDesktopCurvedSplit({ children }) {
           left: "47%",
           borderRadius: "100% 0 0 100%",
           overflow: "hidden",
-          boxShadow: "0 32px 64px rgba(0,0,0,0.35)",
+          boxShadow: "0 32px 64px rgba(6, 20, 40, 0.35)",
           pointerEvents: "auto",
+          bgcolor: BRAND.navyDeep,
         }}
       >
         {children}
@@ -204,8 +211,8 @@ function HeroFeatureItem({ icon: Icon, title, subtitle }) {
           flexShrink: 0,
           display: "grid",
           placeItems: "center",
-          bgcolor: "rgba(27, 94, 168, 0.09)",
-          color: HOME.heroSplitGreen,
+          bgcolor: "rgba(241, 90, 34, 0.1)",
+          color: BRAND.gold,
         }}
       >
         <Icon sx={{ fontSize: { xs: 18, md: 22 } }} />
@@ -230,7 +237,7 @@ function HeroFeatureItem({ icon: Icon, title, subtitle }) {
           sx={{
             fontFamily: HOME.fontBody,
             fontSize: { xs: "0.58rem", md: "0.68rem" },
-            fontWeight: 700,
+            fontWeight: 600,
             color: HOME.inkSoft,
             lineHeight: 1.3,
             display: { xs: "-webkit-box", md: "block" },
@@ -283,7 +290,7 @@ function HeroStatItem({ stat, showBorder }) {
           sx={{
             fontFamily: HOME.fontDisplay,
             fontSize: { xs: "1rem", sm: "1.25rem", md: "1.65rem" },
-            fontWeight: 700,
+            fontWeight: 800,
             color: BRAND.gold,
             lineHeight: 1,
             mb: 0.1,
@@ -329,42 +336,8 @@ function HeroStatItem({ stat, showBorder }) {
 
 export default function HeroSection() {
   const navigate = useNavigate();
-  const { isOpen, goApply } = useAdmissionWindow();
-  const [slideUrls, setSlideUrls] = useState([]);
-  const [activeSlide, setActiveSlide] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    const urls = HERO_IMAGES.map((img) => heroImageSrc(img.file));
-
-    Promise.all(
-      urls.map(
-        (src) =>
-          new Promise((resolve) => {
-            const image = new Image();
-            image.onload = () => resolve(src);
-            image.onerror = () => resolve(null);
-            image.src = src;
-          })
-      )
-    ).then((resolved) => {
-      if (cancelled) return;
-      setSlideUrls(resolved.filter(Boolean));
-      setActiveSlide(0);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (slideUrls.length <= 1) return undefined;
-    const id = window.setInterval(() => {
-      setActiveSlide((i) => (i + 1) % slideUrls.length);
-    }, SLIDE_INTERVAL_MS);
-    return () => window.clearInterval(id);
-  }, [slideUrls.length]);
+  const theme = useTheme();
+  const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
 
   useEffect(() => {
     const heroSection = document.getElementById("hero-section");
@@ -413,7 +386,6 @@ export default function HeroSection() {
         width: "100%",
         marginTop: "-80px",
         bgcolor: "#fff",
-        // Desktop: lock to viewport. Mobile: natural height so nothing is clipped.
         height: { xs: "auto", md: "100vh" },
         minHeight: { xs: "100svh", md: "100vh" },
         maxHeight: { xs: "none", md: "100vh" },
@@ -427,7 +399,6 @@ export default function HeroSection() {
         },
       }}
     >
-      {/* Main hero stage */}
       <Box
         sx={{
           position: "relative",
@@ -438,36 +409,11 @@ export default function HeroSection() {
           bgcolor: { xs: "transparent", md: "#fff" },
         }}
       >
-        {/* Desktop curved split + photo (hidden on small screens) */}
-        <HeroDesktopCurvedSplit>
-          {slideUrls.map((src, index) => {
-            const imageMeta = HERO_IMAGES.find((img) => heroImageSrc(img.file) === src);
-            return (
-              <Box
-                key={`desk-${src}`}
-                component="img"
-                src={src}
-                alt={imageMeta?.alt ?? ""}
-                loading={index === 0 ? "eager" : "lazy"}
-                decoding="async"
-                fetchPriority={index === 0 ? "high" : "auto"}
-                sx={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  objectPosition: "center top",
-                  opacity: index === activeSlide ? 1 : 0,
-                  transition: `opacity ${SLIDE_CROSSFADE_MS}ms ease-in-out`,
-                }}
-              />
-            );
-          })}
-        </HeroDesktopCurvedSplit>
-
-        {/* Floating upcoming-activity shapes — non-blocking, hero only */}
-        <HeroUpcomingActivities />
+        {isDesktop ? (
+          <HeroDesktopCurvedSplit>
+            <HeroVideo />
+          </HeroDesktopCurvedSplit>
+        ) : null}
 
         <Box
           sx={{
@@ -479,7 +425,6 @@ export default function HeroSection() {
             flexDirection: { xs: "column", md: "row" },
           }}
         >
-          {/* Left / top content */}
           <Box
             sx={{
               position: "relative",
@@ -494,8 +439,8 @@ export default function HeroSection() {
               alignItems: { xs: "flex-start", md: "center" },
               background: {
                 xs: `
-                  linear-gradient(180deg, #ffffff 0%, #fbfbfb 100%),
-                  radial-gradient(circle at top left, rgba(27, 94, 168, 0.05), transparent 55%)
+                  linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%),
+                  radial-gradient(circle at top left, rgba(241, 90, 34, 0.06), transparent 55%)
                 `,
                 md: "transparent",
               },
@@ -508,12 +453,12 @@ export default function HeroSection() {
                   fontSize: { xs: "0.55rem", sm: "0.58rem", md: "0.65rem" },
                   fontWeight: 700,
                   color: BRAND.gold,
-                  letterSpacing: "0.12em",
+                  letterSpacing: "0.14em",
                   textTransform: "uppercase",
                   mb: { xs: 0.75, md: 1.25 },
                 }}
               >
-                — Excellence in Medical Education Since 1948
+                Capture · Book · Move · Track
               </Typography>
 
               <Typography
@@ -521,16 +466,16 @@ export default function HeroSection() {
                 sx={{
                   fontFamily: HOME.fontDisplay,
                   fontSize: { xs: "1.55rem", sm: "1.85rem", md: "clamp(2rem, 3.2vw, 52px)" },
-                  fontWeight: 900,
+                  fontWeight: 800,
                   lineHeight: 1.08,
-                  letterSpacing: { md: "-1.5px" },
+                  letterSpacing: { md: "-1.2px" },
                   color: BRAND.navy,
                   mb: { xs: 1, md: 1.5 },
                 }}
               >
-                Shaping the Future of{" "}
+                Intelligent logistics for a{" "}
                 <Box component="span" sx={{ color: BRAND.gold }}>
-                  Healthcare
+                  faster Kenya
                 </Box>
               </Typography>
 
@@ -538,7 +483,7 @@ export default function HeroSection() {
                 sx={{
                   width: { xs: 44, md: 56 },
                   height: 3,
-                  bgcolor: HOME.heroSplitGreen,
+                  bgcolor: BRAND.gold,
                   borderRadius: 4,
                   mb: { xs: 1, md: 1.5 },
                 }}
@@ -558,8 +503,7 @@ export default function HeroSection() {
                   overflow: "hidden",
                 }}
               >
-                {BRAND.name}—where faith meets excellence in clinical training, research, and
-                compassionate patient care.
+                Photograph your goods, get an intelligent quotation, book a verified vehicle, and track delivery — while transporters see exact costs and profit.
               </Typography>
 
               <Stack
@@ -573,85 +517,52 @@ export default function HeroSection() {
                 <Button
                   variant="contained"
                   endIcon={<ArrowForwardIcon sx={{ fontSize: "1.1rem !important" }} />}
-                  disabled={!isOpen}
-                  onClick={() =>
-                    void goApply(navigate, { from: "/", fromLabel: "Home" })
-                  }
-                  sx={{
-                    ...primaryCtaSx,
-                    "&.Mui-disabled": {
-                      bgcolor: "rgba(12,35,64,0.28)",
-                      color: "rgba(255,255,255,0.75)",
-                    },
-                  }}
+                  onClick={() => navigate("/login")}
+                  sx={primaryCtaSx}
                 >
-                  {isOpen ? "Apply Admission" : "Applications closed"}
+                  Book Transport
                 </Button>
                 <Button
                   variant="outlined"
-                  startIcon={<DescriptionOutlinedIcon sx={{ fontSize: "1rem !important" }} />}
+                  startIcon={<LocalShippingRoundedIcon sx={{ fontSize: "1rem !important" }} />}
                   onClick={() => navigate("/about-us")}
                   sx={secondaryCtaSx}
                 >
-                  About Us
+                  How LODIT Works
                 </Button>
               </Stack>
             </Box>
           </Box>
 
-          {/* Mobile image only — desktop uses HeroDesktopCurvedSplit */}
-          <Box
-            sx={{
-              display: { xs: "block", md: "none" },
-              position: "relative",
-              flex: "1 1 38%",
-              minHeight: { xs: 180, sm: 220 },
-              bgcolor: HOME.heroSplitGreenDark,
-              overflow: "hidden",
-            }}
-          >
+          {!isDesktop ? (
             <Box
               sx={{
-                position: "absolute",
-                top: 12,
-                right: 12,
-                bottom: 12,
-                left: 12,
-                borderRadius: "14px",
+                position: "relative",
+                flex: "1 1 38%",
+                minHeight: { xs: 180, sm: 220 },
+                bgcolor: BRAND.navyDeep,
                 overflow: "hidden",
-                boxShadow: "0 16px 36px rgba(0,0,0,0.28)",
-                bgcolor: HOME.heroSplitGreenDark,
               }}
             >
-              {slideUrls.map((src, index) => {
-                const imageMeta = HERO_IMAGES.find((img) => heroImageSrc(img.file) === src);
-                return (
-                  <Box
-                    key={`mob-${src}`}
-                    component="img"
-                    src={src}
-                    alt={imageMeta?.alt ?? ""}
-                    loading={index === 0 ? "eager" : "lazy"}
-                    decoding="async"
-                    fetchPriority={index === 0 ? "high" : "auto"}
-                    sx={{
-                      position: "absolute",
-                      inset: 0,
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                      objectPosition: "center top",
-                      opacity: index === activeSlide ? 1 : 0,
-                      transition: `opacity ${SLIDE_CROSSFADE_MS}ms ease-in-out`,
-                    }}
-                  />
-                );
-              })}
+              <Box
+                sx={{
+                  position: "absolute",
+                  top: 12,
+                  right: 12,
+                  bottom: 12,
+                  left: 12,
+                  borderRadius: "14px",
+                  overflow: "hidden",
+                  boxShadow: "0 16px 36px rgba(6, 20, 40, 0.28)",
+                  bgcolor: BRAND.navyDeep,
+                }}
+              >
+                <HeroVideo />
+              </Box>
             </Box>
-          </Box>
+          ) : null}
         </Box>
 
-        {/* Feature card — always a horizontal row */}
         <Box
           sx={{
             position: "relative",
@@ -665,7 +576,8 @@ export default function HeroSection() {
             pl: { xs: 1.5, md: 3 },
             pr: { xs: 2, md: 3 },
             py: { xs: 1.25, md: 1.75 },
-            boxShadow: "0 16px 40px rgba(0,0,0,0.12)",
+            boxShadow: "0 16px 40px rgba(11, 31, 58, 0.12)",
+            border: "1px solid rgba(11, 31, 58, 0.06)",
             display: "flex",
             flexDirection: "row",
             gap: { xs: 1.25, md: 3 },
@@ -678,13 +590,12 @@ export default function HeroSection() {
         </Box>
       </Box>
 
-      {/* Stats bar */}
       <Box
         sx={{
           position: "relative",
           zIndex: 3,
           flexShrink: 0,
-          bgcolor: HOME.heroSplitGreenDark,
+          bgcolor: BRAND.navyDeep,
           height: { xs: 76, sm: 80, md: 88 },
           display: "grid",
           gridTemplateColumns: "repeat(3, 1fr)",

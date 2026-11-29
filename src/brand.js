@@ -1,16 +1,18 @@
-/** Shared Kendu branding — palette for the public site */
-export const BRAND_LOGO_SRC = "/images/logo.png";
+/** Shared LODIT branding — navy + orange + white */
+export const BRAND_LOGO_SRC = "/lodit_logo.png";
 
 export const BRAND = {
-  navy: "#1e2858",
-  navyDeep: "#141a3a",
-  navyMid: "#303060",
-  /** Accent (property kept as `green` so existing HOME.green usage stays unchanged) */
-  green: "#1B5EA8",
-  greenDark: "#0E3D73",
-  greenLight: "#4A8AD4",
-  gold: "#c8a840",
-  goldMuted: "#d4c078",
-  name: "Kendu Adventist School of Medical Sciences",
-  tagline: "Shaping skilled, compassionate healthcare professionals",
+  navy: "#0B1F3A",
+  navyDeep: "#061428",
+  navyMid: "#16325A",
+  /** Primary structure color (property kept as `green` for existing HOME usage) */
+  green: "#0B1F3A",
+  greenDark: "#061428",
+  greenLight: "#16325A",
+  /** Accent (property kept as `gold` for existing HOME usage) */
+  gold: "#F15A22",
+  goldMuted: "#FF7A45",
+  white: "#FFFFFF",
+  name: "LODIT",
+  tagline: "Smarter Logistics. A Faster Kenya.",
 };
