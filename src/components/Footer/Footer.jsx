@@ -206,7 +206,7 @@ export default function Footer() {
             <Stack spacing={1}>
               <Stack direction="row" spacing={1} alignItems="flex-start">
                 <PlaceOutlined sx={{ fontSize: 18, color: HOME.goldMuted, mt: 0.15 }} />
-                <Typography sx={bodySx}>Kendu, Kenya, 20-40301</Typography>
+                <Typography sx={bodySx}>Nairobi, Kenya</Typography>
               </Stack>
               <Stack direction="row" spacing={1} alignItems="flex-start">
                 <EmailOutlined sx={{ fontSize: 18, color: HOME.goldMuted, mt: 0.15 }} />

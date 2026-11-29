@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Typography, Box, Button, Stack, useMediaQuery, useTheme } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
@@ -12,6 +12,7 @@ import { BRAND } from "../../brand";
 import { HOME } from "./homeShared";
 
 const HERO_VIDEO_SRC = "/videos/lodit-services-overview.mp4";
+const HERO_POSTER_SRC = "/images/services/real/marketplace-booking.jpg";
 const HERO_VIDEO_ALT =
   "LODIT logistics services overview — marketplace booking, cargo intelligence, vehicle matching, pricing, delivery, fleet tools, enterprise logistics, and analytics";
 
@@ -95,26 +96,76 @@ const secondaryCtaSx = {
 };
 
 function HeroVideo() {
+  const videoRef = useRef(null);
+  const [videoReady, setVideoReady] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+
+    const markReady = () => {
+      setVideoReady(true);
+      const playPromise = video.play();
+      if (playPromise?.catch) playPromise.catch(() => {});
+    };
+
+    if (video.readyState >= 2) markReady();
+    video.addEventListener("loadeddata", markReady);
+    video.addEventListener("canplay", markReady);
+    video.load();
+
+    return () => {
+      video.removeEventListener("loadeddata", markReady);
+      video.removeEventListener("canplay", markReady);
+    };
+  }, []);
+
   return (
-    <Box
-      component="video"
-      src={HERO_VIDEO_SRC}
-      autoPlay
-      muted
-      loop
-      playsInline
-      preload="auto"
-      aria-label={HERO_VIDEO_ALT}
-      sx={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        objectFit: "cover",
-        objectPosition: "center",
-        display: "block",
-      }}
-    />
+    <Box sx={{ position: "absolute", inset: 0 }}>
+      {/* Instant visual while the mp4 buffers */}
+      <Box
+        component="img"
+        src={HERO_POSTER_SRC}
+        alt=""
+        aria-hidden
+        fetchPriority="high"
+        decoding="async"
+        sx={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          objectPosition: "center",
+          display: "block",
+          opacity: videoReady ? 0 : 1,
+          transition: "opacity 0.45s ease",
+        }}
+      />
+      <Box
+        component="video"
+        ref={videoRef}
+        src={HERO_VIDEO_SRC}
+        poster={HERO_POSTER_SRC}
+        muted
+        loop
+        playsInline
+        autoPlay
+        preload="auto"
+        aria-label={HERO_VIDEO_ALT}
+        sx={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          objectPosition: "center",
+          display: "block",
+          opacity: videoReady ? 1 : 0,
+          transition: "opacity 0.45s ease",
+        }}
+      />
+    </Box>
   );
 }
 

@@ -239,66 +239,141 @@ export default function PrivateHeader() {
         anchor="right"
         open={mobileOpen}
         onClose={() => setMobileOpen(false)}
-        PaperProps={{
-          sx: {
-            width: { xs: 260, sm: 300 },
-            p: 2,
-            bgcolor: "#f5f8fc",
+        sx={{
+          "& .MuiDrawer-paper": {
+            width: { xs: "260px", sm: "300px" },
+            marginRight: { xs: 2, sm: 3 },
+            backgroundColor: "#f5f8fc",
+            backgroundImage:
+              "linear-gradient(135deg, rgba(240, 246, 252, 0.98) 0%, rgba(255, 255, 255, 0.98) 100%)",
+            backdropFilter: "blur(20px)",
+            borderLeft: `1px solid ${BRAND.surfaceBorder}`,
+            boxShadow: "0 8px 32px rgba(26, 26, 26, 0.12)",
+            height: "auto",
+            maxHeight: {
+              xs: "calc(100vh - 72px)",
+              sm: "calc(100vh - 80px)",
+            },
+            top: { xs: "64px", sm: "72px" },
+            overflowY: "auto",
+            borderRadius: { xs: "16px 0 0 16px", sm: "18px 0 0 18px" },
           },
         }}
       >
-        <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1.5}>
-          <Typography sx={{ fontWeight: 800, color: BRAND.navyDeep }}>Menu</Typography>
-          <IconButton onClick={() => setMobileOpen(false)} size="small">
-            <Close fontSize="small" />
-          </IconButton>
-        </Stack>
-        <Divider sx={{ mb: 1.5 }} />
-        <List dense sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-          {navItems.map((item) => {
-            const active = location.pathname === item.route;
-            return (
-              <ListItem
-                key={item.route}
-                onClick={() => go(item.route)}
-                sx={{
-                  cursor: "pointer",
-                  borderRadius: 2,
-                  bgcolor: active ? "rgba(241,90,34,0.12)" : "transparent",
-                  borderLeft: active
-                    ? `3px solid ${BRAND.gold}`
-                    : "3px solid transparent",
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: 36, color: BRAND.gold }}>
-                  {item.icon}
-                </ListItemIcon>
-                <ListItemText
-                  primary={item.label}
-                  primaryTypographyProps={{
-                    fontWeight: active ? 800 : 650,
-                    color: BRAND.navyDeep,
+        <Box sx={{ p: 2 }}>
+          <Box
+            sx={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              mb: 2,
+            }}
+          >
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: 700,
+                background: `linear-gradient(45deg, ${BRAND.navy}, ${BRAND.gold})`,
+                backgroundClip: "text",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                fontSize: { xs: "1.1rem", sm: "1.25rem" },
+              }}
+            >
+              Menu
+            </Typography>
+            <IconButton
+              onClick={() => setMobileOpen(false)}
+              size="small"
+              sx={{
+                transition: "all 0.3s ease",
+                borderRadius: "8px",
+                "&:hover": {
+                  transform: "rotate(90deg)",
+                  backgroundColor: "rgba(12, 35, 64, 0.06)",
+                },
+              }}
+            >
+              <Close fontSize="small" />
+            </IconButton>
+          </Box>
+          <Divider sx={{ mb: 1.5, borderColor: BRAND.surfaceBorder }} />
+          <List
+            dense
+            sx={{ py: 0, gap: 0.5, display: "flex", flexDirection: "column" }}
+          >
+            {navItems.map((item) => {
+              const active = location.pathname === item.route;
+              return (
+                <ListItem
+                  dense
+                  key={item.route}
+                  onClick={() => go(item.route)}
+                  sx={{
+                    cursor: "pointer",
+                    borderRadius: "12px",
+                    py: 1,
+                    px: 1.5,
+                    transition: "all 0.3s ease",
+                    backgroundColor: active ? `${BRAND.gold}20` : "transparent",
+                    borderLeft: active
+                      ? `3px solid ${BRAND.gold}`
+                      : "3px solid transparent",
+                    "&:hover": {
+                      backgroundColor: `${BRAND.gold}15`,
+                      transform: "translateX(8px)",
+                      boxShadow: `0 4px 12px ${BRAND.gold}20`,
+                    },
                   }}
-                />
-              </ListItem>
-            );
-          })}
-        </List>
-        <Divider sx={{ my: 1.5 }} />
-        <Button
-          fullWidth
-          variant="outlined"
-          onClick={handleLogout}
-          sx={{
-            textTransform: "none",
-            fontWeight: 700,
-            borderRadius: 2,
-            color: BRAND.navyDeep,
-            borderColor: BRAND.navyDeep,
-          }}
-        >
-          Logout
-        </Button>
+                >
+                  <ListItemIcon
+                    sx={{
+                      color: BRAND.gold,
+                      minWidth: 32,
+                    }}
+                  >
+                    {React.cloneElement(item.icon, { fontSize: "small" })}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={item.label}
+                    primaryTypographyProps={{
+                      fontSize: { xs: "0.9rem", sm: "1rem" },
+                      fontWeight: active ? 700 : 600,
+                      color: active ? BRAND.gold : BRAND.navy,
+                    }}
+                  />
+                </ListItem>
+              );
+            })}
+          </List>
+          <Divider sx={{ my: 1.5, borderColor: BRAND.surfaceBorder }} />
+          <Button
+            variant="outlined"
+            fullWidth
+            onClick={handleLogout}
+            sx={{
+              px: 3,
+              py: 1.35,
+              fontSize: "0.875rem",
+              fontWeight: 700,
+              borderRadius: 2,
+              color: BRAND.navyDeep,
+              borderColor: BRAND.navyDeep,
+              textTransform: "none",
+              borderWidth: 1.5,
+              bgcolor: "rgba(255,255,255,0.9)",
+              transition: "all 0.3s ease",
+              "&:hover": {
+                borderColor: BRAND.gold,
+                color: BRAND.gold,
+                bgcolor: "#fff",
+                transform: "translateY(-2px)",
+              },
+            }}
+          >
+            Logout
+          </Button>
+        </Box>
       </Drawer>
 
       <Toolbar sx={{ minHeight: { xs: 64, sm: 72 } }} />
