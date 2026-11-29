@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Box,
   Typography,
@@ -23,10 +23,11 @@ import {
   BookmarkAddedOutlined,
   LocalShippingOutlined,
   TrackChangesOutlined,
+  PersonOutlined,
+  PhoneOutlined,
 } from "@mui/icons-material";
 import Swal from "sweetalert2";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
-import useAdmissionWindow from "../hooks/useAdmissionWindow";
 
 const LOGIN_CIRCLE_LEFT = "/images/services/real/marketplace-booking.jpg";
 const LOGIN_CIRCLE_RIGHT = "/images/services/real/delivery-management.jpg";
@@ -94,13 +95,57 @@ const STEPS = [
   { label: "Track", icon: <TrackChangesOutlined sx={{ fontSize: 15 }} /> },
 ];
 
+function resolveBackPath(searchParams, locationState) {
+  const fromQuery = searchParams.get("from");
+  const fromState = locationState?.from;
+  const candidate = fromState || fromQuery || "/";
+  if (typeof candidate !== "string") return "/";
+  if (!candidate.startsWith("/") || candidate.startsWith("/login")) return "/";
+  return candidate;
+}
+
 export default function MarketplaceLogin() {
   const navigate = useNavigate();
-  const { isOpen, goApply } = useAdmissionWindow();
-  const [identifier, setIdentifier] = useState("");
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isRegister = searchParams.get("mode") === "register";
+  const backPath = resolveBackPath(searchParams, location.state);
+
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [identifier, setIdentifier] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [registerAs, setRegisterAs] = useState(() =>
+    searchParams.get("as") === "driver" ? "driver" : "customer"
+  );
+
+  useEffect(() => {
+    const emailFromQuery = searchParams.get("email");
+    if (emailFromQuery) setIdentifier(emailFromQuery);
+
+    const asFromQuery = searchParams.get("as");
+    if (asFromQuery === "driver" || asFromQuery === "customer") {
+      setRegisterAs(asFromQuery);
+    }
+
+    const registered = searchParams.get("registered");
+    if (registered === "1") {
+      void Swal.fire({
+        icon: "success",
+        title: "Account created",
+        text: "Sign in with your email and password to continue.",
+        confirmButtonColor: HOME.green,
+        timer: 2200,
+        showConfirmButton: false,
+      });
+      const next = new URLSearchParams(searchParams);
+      next.delete("registered");
+      next.delete("mode");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     let reason = "";
@@ -110,17 +155,7 @@ export default function MarketplaceLogin() {
     } catch {
       reason = "";
     }
-    if (reason === "student_suspended") {
-      void Swal.fire({
-        icon: "warning",
-        title: "Account suspended",
-        html:
-          "<p style='margin:0;line-height:1.5;'>Your account is <strong>suspended</strong> and cannot stay signed in.</p>" +
-          "<p style='margin:12px 0 0;line-height:1.5;'>Contact support to have the suspension lifted.</p>",
-        confirmButtonColor: HOME.green,
-        confirmButtonText: "Understood",
-      });
-    } else if (reason === "account_inactive") {
+    if (reason === "account_inactive") {
       void Swal.fire({
         icon: "info",
         title: "Account inactive",
@@ -139,6 +174,39 @@ export default function MarketplaceLogin() {
     }
   }, []);
 
+  const preserveFromInParams = (next) => {
+    if (backPath && backPath !== "/") next.set("from", backPath);
+    else if (searchParams.get("from")) next.set("from", searchParams.get("from"));
+    return next;
+  };
+
+  const switchMode = (register) => {
+    const next = new URLSearchParams(searchParams);
+    if (register) {
+      next.set("mode", "register");
+      next.set("as", registerAs);
+    } else {
+      next.delete("mode");
+      next.delete("as");
+    }
+    next.delete("registered");
+    preserveFromInParams(next);
+    setSearchParams(next, { replace: true, state: location.state });
+  };
+
+  const switchRegisterAs = (as) => {
+    setRegisterAs(as);
+    const next = new URLSearchParams(searchParams);
+    next.set("mode", "register");
+    next.set("as", as);
+    preserveFromInParams(next);
+    setSearchParams(next, { replace: true, state: location.state });
+  };
+
+  const handleBack = () => {
+    navigate(backPath || "/", { replace: false });
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     if (!identifier.trim() || !password) {
@@ -153,66 +221,100 @@ export default function MarketplaceLogin() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/users/login", {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
           email: identifier.trim(),
           password,
-          portal: "public",
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        const err = new Error(data.message || "Login failed");
-        err.code = data.code;
-        throw err;
+        throw new Error(data.message || "Login failed");
       }
 
-      localStorage.setItem("token", data.data.token);
-      localStorage.setItem("user", JSON.stringify(data.data.user));
-      try {
-        const { armStudentIdleTimer } = await import("../auth/sessionSecurity");
-        armStudentIdleTimer();
-      } catch {
-        /* idle arm is best-effort */
-      }
+      const token = data.token;
+      const user = data.user;
+      localStorage.setItem("token", token);
+      localStorage.setItem("user", JSON.stringify(user));
 
       Swal.fire({
         icon: "success",
         title: "Welcome",
-        text: `Signed in as ${data.data.user.full_name || "student"}`,
+        text: `Signed in as ${user.full_name || "user"}`,
         confirmButtonColor: HOME.green,
         timer: 1600,
         showConfirmButton: false,
       });
-      navigate("/student");
+      navigate("/");
     } catch (err) {
-      if (err.code === "STUDENT_SUSPENDED") {
-        await Swal.fire({
-          icon: "warning",
-          title: "Account suspended",
-          html:
-            "<p style='margin:0;line-height:1.5;'>Your account is <strong>suspended</strong> and cannot sign in.</p>" +
-            "<p style='margin:12px 0 0;line-height:1.5;'>Contact support to have the suspension lifted.</p>",
-          confirmButtonColor: HOME.green,
-          confirmButtonText: "Understood",
-        });
-      } else if (err.code === "ACCOUNT_INACTIVE") {
-        await Swal.fire({
-          icon: "info",
-          title: "Account inactive",
-          text: err.message || "This account is inactive. Contact support if you should have access.",
-          confirmButtonColor: HOME.green,
-        });
-      } else {
-        await Swal.fire({
-          icon: "error",
-          title: "Login failed",
-          text: err.message || "Please check your credentials.",
-          confirmButtonColor: HOME.green,
-        });
+      await Swal.fire({
+        icon: "error",
+        title: "Login failed",
+        text: err.message || "Please check your credentials.",
+        confirmButtonColor: HOME.green,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    if (!fullName.trim() || !identifier.trim() || !password || !phone.trim()) {
+      Swal.fire({
+        icon: "warning",
+        title: "Missing details",
+        text: "Enter your full name, email, phone and password.",
+        confirmButtonColor: HOME.green,
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          email: identifier.trim().toLowerCase(),
+          phone: phone.trim(),
+          password,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Registration failed");
       }
+
+      await Swal.fire({
+        icon: "success",
+        title: "Registration successful",
+        text:
+          registerAs === "driver"
+            ? "Account created. Sign in, then complete your driver profile."
+            : "Your customer account is ready. Please sign in.",
+        confirmButtonColor: HOME.green,
+        timer: 1800,
+        showConfirmButton: false,
+      });
+
+      navigate(
+        `/login?registered=1&email=${encodeURIComponent(identifier.trim().toLowerCase())}`,
+        { replace: true }
+      );
+      setPassword("");
+      setFullName("");
+      setPhone("");
+    } catch (err) {
+      await Swal.fire({
+        icon: "error",
+        title: "Registration failed",
+        text: err.message || "Please try again.",
+        confirmButtonColor: HOME.green,
+      });
     } finally {
       setLoading(false);
     }
@@ -271,15 +373,15 @@ export default function MarketplaceLogin() {
           position: "relative",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "safe center",
-          px: { xs: 2.5, sm: 4, md: 3.5, lg: 5, xl: 6 },
-          py: { xs: 2.25, md: 2, lg: 2.5 },
-          [SHORT]: { py: 1.25 },
+          px: { xs: 2.5, sm: 4, md: isRegister ? 3 : 3.5, lg: isRegister ? 4 : 5, xl: 6 },
+          pt: { xs: 1.5, md: 1.5, lg: 1.75 },
+          pb: { xs: 2.25, md: isRegister ? 1.25 : 2, lg: isRegister ? 1.5 : 2.5 },
+          [SHORT]: { pb: isRegister ? 0.75 : 1.25, pt: 1 },
           [MICRO]: { py: 0.75 },
           order: { xs: 1, md: 1 },
           minHeight: { md: 0 },
           overflowX: "hidden",
-          overflowY: { xs: "visible", md: "auto" },
+          overflowY: { xs: "visible", md: "hidden" },
           background: `
             linear-gradient(165deg, #ffffff 0%, ${HOME.cream} 55%, rgba(232,238,246,0.65) 100%)
           `,
@@ -293,126 +395,283 @@ export default function MarketplaceLogin() {
           },
         }}
       >
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1.25}
+          sx={{
+            position: { md: "sticky" },
+            top: 0,
+            zIndex: 2,
+            flexShrink: 0,
+            width: "100%",
+            maxWidth: 420,
+            mx: { xs: "auto", md: 0 },
+            mb: { xs: 1.5, md: 1 },
+            [SHORT]: { mb: 0.65 },
+            display: { xs: "none", md: "flex" },
+            bgcolor: "transparent",
+          }}
+        >
+          <IconButton
+            onClick={handleBack}
+            aria-label="Go back"
+            sx={{
+              width: { md: 36, lg: 40 },
+              height: { md: 36, lg: 40 },
+              color: HOME.navy,
+              border: `1px solid ${HOME.border}`,
+              bgcolor: "rgba(255,255,255,0.92)",
+              "&:hover": { bgcolor: "rgba(27,94,168,0.08)", borderColor: HOME.green },
+            }}
+          >
+            <ArrowBack fontSize="small" />
+          </IconButton>
+          <Box
+            component="img"
+            src={BRAND_LOGO_SRC}
+            alt="LODIT"
+            sx={{
+              height: { md: 38, lg: 44 },
+              width: "auto",
+              objectFit: "contain",
+              objectPosition: "left center",
+              display: "block",
+            }}
+          />
+        </Stack>
+
         <Box
           sx={{
             position: "relative",
             width: "100%",
             maxWidth: 420,
             mx: { xs: "auto", md: 0 },
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: { xs: "flex-start", md: "center" },
             animation: `${fadeUp} 0.7s cubic-bezier(0.22, 1, 0.36, 1) both`,
           }}
         >
-          <Stack
-            direction="row"
-            alignItems="center"
-            spacing={1.25}
-            sx={{ mb: { xs: 2.5, md: 1.25, lg: 1.5 }, [SHORT]: { mb: 0.75 }, [MICRO]: { mb: 0.5 }, display: { xs: "none", md: "flex" } }}
+          <Box
+            sx={{
+              display: { xs: "flex", md: "none" },
+              justifyContent: "center",
+              alignItems: "center",
+              mb: 1.75,
+            }}
           >
-            <IconButton
-              onClick={() => navigate("/")}
-              aria-label="Back to home"
-              sx={{
-                width: { md: 36, lg: 40 },
-                height: { md: 36, lg: 40 },
-                color: HOME.navy,
-                border: `1px solid ${HOME.border}`,
-                bgcolor: "rgba(255,255,255,0.8)",
-                "&:hover": { bgcolor: "rgba(27,94,168,0.08)", borderColor: HOME.green },
-              }}
-            >
-              <ArrowBack fontSize="small" />
-            </IconButton>
             <Box
               component="img"
               src={BRAND_LOGO_SRC}
               alt="LODIT"
               sx={{
-                height: { md: 38, lg: 44 },
+                height: 40,
                 width: "auto",
                 objectFit: "contain",
-                objectPosition: "left center",
+                objectPosition: "center",
                 display: "block",
               }}
             />
-          </Stack>
+          </Box>
 
-          <Box
-            component="img"
-            src={BRAND_LOGO_SRC}
-            alt="LODIT"
-            sx={{
-              display: { xs: "block", md: "none" },
-              height: 36,
-              width: "auto",
-              objectFit: "contain",
-              objectPosition: "left center",
-              mb: 1.5,
-            }}
-          />
+          {!isRegister && (
+            <>
+              <Typography
+                sx={{
+                  fontFamily: HOME.fontBody,
+                  fontSize: { xs: "0.7rem", md: "0.65rem", lg: "0.7rem" },
+                  fontWeight: 800,
+                  letterSpacing: "0.16em",
+                  textTransform: "uppercase",
+                  color: HOME.green,
+                  mb: { xs: 1, md: 0.6 },
+                  display: { xs: "none", md: "block" },
+                  [MICRO]: { display: "none" },
+                }}
+              >
+                Logistics marketplace access
+              </Typography>
 
-          <Typography
-            sx={{
-              fontFamily: HOME.fontBody,
-              fontSize: { xs: "0.7rem", md: "0.65rem", lg: "0.7rem" },
-              fontWeight: 800,
-              letterSpacing: "0.16em",
-              textTransform: "uppercase",
-              color: HOME.green,
-              mb: { xs: 1, md: 0.6 },
-              display: { xs: "none", md: "block" },
-              [MICRO]: { display: "none" },
-            }}
-          >
-            Logistics marketplace access
-          </Typography>
+              <Typography
+                component="h1"
+                sx={{
+                  fontFamily: HOME.fontDisplay,
+                  fontWeight: 700,
+                  fontSize: {
+                    xs: "2.35rem",
+                    sm: "2.6rem",
+                    md: "2.15rem",
+                    lg: "2.45rem",
+                    xl: "2.65rem",
+                  },
+                  color: HOME.navyDeep,
+                  lineHeight: 1.05,
+                  letterSpacing: "-0.02em",
+                  mb: { xs: 1.1, md: 0.65 },
+                  display: { xs: "none", md: "block" },
+                  [SHORT]: { fontSize: "1.9rem", mb: 0.3 },
+                  [MICRO]: { fontSize: "1.35rem", mb: 0.4 },
+                }}
+              >
+                LODIT
+              </Typography>
 
-          <Typography
-            component="h1"
-            sx={{
-              fontFamily: HOME.fontDisplay,
-              fontWeight: 700,
-              fontSize: { xs: "2.35rem", sm: "2.6rem", md: "2.15rem", lg: "2.45rem", xl: "2.65rem" },
-              color: HOME.navyDeep,
-              lineHeight: 1.05,
-              letterSpacing: "-0.02em",
-              mb: { xs: 1.1, md: 0.65 },
-              display: { xs: "none", md: "block" },
-              [SHORT]: { fontSize: "1.9rem", mb: 0.4 },
-              [MICRO]: { fontSize: "1.55rem", mb: 0.75 },
-            }}
-          >
-            LODIT
-          </Typography>
+              <Typography
+                sx={{
+                  color: HOME.inkMuted,
+                  fontSize: { xs: "0.95rem", md: "0.88rem", lg: "0.95rem" },
+                  lineHeight: 1.35,
+                  maxWidth: 360,
+                  mb: { xs: 2, md: 1.75, lg: 2.25 },
+                  [SHORT]: { mb: 1.25, fontSize: "0.8rem" },
+                  [MICRO]: { display: "none" },
+                }}
+              >
+                Sign in to manage bookings, deliveries, and transporter operations.
+              </Typography>
+            </>
+          )}
 
-          <Typography
-            sx={{
-              color: HOME.inkMuted,
-              fontSize: { xs: "0.95rem", md: "0.88rem", lg: "0.95rem" },
-              lineHeight: 1.45,
-              maxWidth: 360,
-              mb: { xs: 2, md: 1.75, lg: 2.25 },
-              [SHORT]: { mb: 1.25, fontSize: "0.85rem" },
-              [MICRO]: { display: "none" },
-            }}
-          >
-            Sign in to manage bookings, deliveries, and transporter operations.
-          </Typography>
+          {isRegister && (
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 0.75,
+                p: 0.5,
+                mb: { xs: 1.5, md: 1.1 },
+                [SHORT]: { mb: 0.75 },
+                borderRadius: "12px",
+                bgcolor: "rgba(12,35,64,0.05)",
+                border: `1px solid ${HOME.border}`,
+              }}
+            >
+              {[
+                { key: "customer", label: "Customer" },
+                { key: "driver", label: "Driver" },
+              ].map((tab) => {
+                const active = registerAs === tab.key;
+                return (
+                  <Button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => switchRegisterAs(tab.key)}
+                    sx={{
+                      textTransform: "none",
+                      fontFamily: HOME.fontBody,
+                      fontWeight: 800,
+                      fontSize: "0.88rem",
+                      borderRadius: "10px",
+                      py: 0.85,
+                      minHeight: 40,
+                      color: active ? "#fff" : HOME.navyDeep,
+                      bgcolor: active ? HOME.green : "transparent",
+                      boxShadow: active ? "0 8px 18px rgba(27,94,168,0.22)" : "none",
+                      "&:hover": {
+                        bgcolor: active ? HOME.green : "rgba(255,255,255,0.75)",
+                      },
+                    }}
+                  >
+                    {tab.label}
+                  </Button>
+                );
+              })}
+            </Box>
+          )}
 
-          <Box component="form" onSubmit={handleLogin} noValidate>
-            <Box sx={{ mb: { xs: 1.5, md: 1.35, lg: 1.6 }, [SHORT]: { mb: 1 } }}>
-              <Typography component="label" htmlFor="login-identifier" sx={{ ...labelSx, mb: { md: 0.55, lg: 0.75 } }}>
+          <Box component="form" onSubmit={isRegister ? handleRegister : handleLogin} noValidate>
+            {isRegister && (
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                  gap: { xs: 1, sm: 1 },
+                  mb: { xs: 1.15, md: 0.85 },
+                  [SHORT]: { mb: 0.65 },
+                }}
+              >
+                <Box>
+                  <Typography component="label" htmlFor="register-name" sx={{ ...labelSx, mb: 0.4, fontSize: "0.66rem" }}>
+                    Full name
+                  </Typography>
+                  <TextField
+                    id="register-name"
+                    fullWidth
+                    size="small"
+                    placeholder="Jane Wanjiku"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PersonOutlined sx={{ color: HOME.green, fontSize: 18 }} />
+                        </InputAdornment>
+                      ),
+                    }}
+                    sx={{
+                      ...fieldSx,
+                      "& .MuiOutlinedInput-root": {
+                        ...fieldSx["& .MuiOutlinedInput-root"],
+                        minHeight: { xs: 44, md: 40 },
+                        fontSize: "0.9rem",
+                      },
+                    }}
+                  />
+                </Box>
+
+                <Box>
+                  <Typography component="label" htmlFor="register-phone" sx={{ ...labelSx, mb: 0.4, fontSize: "0.66rem" }}>
+                    Phone
+                  </Typography>
+                  <TextField
+                    id="register-phone"
+                    fullWidth
+                    size="small"
+                    placeholder="0704 135317"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PhoneOutlined sx={{ color: HOME.green, fontSize: 18 }} />
+                        </InputAdornment>
+                      ),
+                    }}
+                    sx={{
+                      ...fieldSx,
+                      "& .MuiOutlinedInput-root": {
+                        ...fieldSx["& .MuiOutlinedInput-root"],
+                        minHeight: { xs: 44, md: 40 },
+                        fontSize: "0.9rem",
+                      },
+                    }}
+                  />
+                </Box>
+              </Box>
+            )}
+
+            <Box sx={{ mb: { xs: 1.5, md: isRegister ? 0.85 : 1.35, lg: isRegister ? 0.95 : 1.6 }, [SHORT]: { mb: isRegister ? 0.65 : 1 } }}>
+              <Typography
+                component="label"
+                htmlFor="login-identifier"
+                sx={{ ...labelSx, mb: { md: isRegister ? 0.4 : 0.55, lg: isRegister ? 0.45 : 0.75 }, fontSize: isRegister ? "0.66rem" : undefined }}
+              >
                 Email
               </Typography>
               <TextField
                 id="login-identifier"
                 fullWidth
+                size={isRegister ? "small" : "medium"}
                 placeholder="you@example.com"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <EmailOutlined sx={{ color: HOME.green, fontSize: 20 }} />
+                      <EmailOutlined sx={{ color: HOME.green, fontSize: isRegister ? 18 : 20 }} />
                     </InputAdornment>
                   ),
                   endAdornment: identifier ? (
@@ -427,28 +686,36 @@ export default function MarketplaceLogin() {
                   ...fieldSx,
                   "& .MuiOutlinedInput-root": {
                     ...fieldSx["& .MuiOutlinedInput-root"],
-                    minHeight: { xs: 48, md: 46, lg: 50 },
-                    [SHORT]: { minHeight: 44 },
+                    minHeight: isRegister
+                      ? { xs: 44, md: 40 }
+                      : { xs: 48, md: 46, lg: 50 },
+                    [SHORT]: { minHeight: isRegister ? 38 : 44 },
+                    fontSize: isRegister ? "0.9rem" : undefined,
                   },
                 }}
               />
             </Box>
 
-            <Box sx={{ mb: { xs: 0.75, md: 0.4 } }}>
-              <Typography component="label" htmlFor="login-password" sx={{ ...labelSx, mb: { md: 0.55, lg: 0.75 } }}>
+            <Box sx={{ mb: { xs: 0.75, md: isRegister ? 0.85 : 0.4 } }}>
+              <Typography
+                component="label"
+                htmlFor="login-password"
+                sx={{ ...labelSx, mb: { md: isRegister ? 0.4 : 0.55, lg: isRegister ? 0.45 : 0.75 }, fontSize: isRegister ? "0.66rem" : undefined }}
+              >
                 Password
               </Typography>
               <TextField
                 id="login-password"
                 fullWidth
+                size={isRegister ? "small" : "medium"}
                 type={showPassword ? "text" : "password"}
-                placeholder="Enter your password"
+                placeholder={isRegister ? "Create a password" : "Enter your password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <LockOutlined sx={{ color: HOME.green, fontSize: 20 }} />
+                      <LockOutlined sx={{ color: HOME.green, fontSize: isRegister ? 18 : 20 }} />
                     </InputAdornment>
                   ),
                   endAdornment: (
@@ -472,39 +739,44 @@ export default function MarketplaceLogin() {
                   ...fieldSx,
                   "& .MuiOutlinedInput-root": {
                     ...fieldSx["& .MuiOutlinedInput-root"],
-                    minHeight: { xs: 48, md: 46, lg: 50 },
-                    [SHORT]: { minHeight: 44 },
+                    minHeight: isRegister
+                      ? { xs: 44, md: 40 }
+                      : { xs: 48, md: 46, lg: 50 },
+                    [SHORT]: { minHeight: isRegister ? 38 : 44 },
+                    fontSize: isRegister ? "0.9rem" : undefined,
                   },
                 }}
               />
             </Box>
 
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "flex-end",
-                mb: { xs: 1.5, md: 1.5, lg: 1.85 },
-                [SHORT]: { mb: 1 },
-              }}
-            >
-              <Link
-                component="button"
-                type="button"
-                onClick={handleForgot}
-                underline="hover"
+            {!isRegister && (
+              <Box
                 sx={{
-                  fontSize: "0.82rem",
-                  fontWeight: 700,
-                  color: HOME.green,
-                  border: "none",
-                  bgcolor: "transparent",
-                  cursor: "pointer",
-                  fontFamily: HOME.fontBody,
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  mb: { xs: 1.5, md: 1.5, lg: 1.85 },
+                  [SHORT]: { mb: 1 },
                 }}
               >
-                Forgot password?
-              </Link>
-            </Box>
+                <Link
+                  component="button"
+                  type="button"
+                  onClick={handleForgot}
+                  underline="hover"
+                  sx={{
+                    fontSize: "0.82rem",
+                    fontWeight: 700,
+                    color: HOME.green,
+                    border: "none",
+                    bgcolor: "transparent",
+                    cursor: "pointer",
+                    fontFamily: HOME.fontBody,
+                  }}
+                >
+                  Forgot password?
+                </Link>
+              </Box>
+            )}
 
             <Button
               type="submit"
@@ -514,10 +786,11 @@ export default function MarketplaceLogin() {
                 textTransform: "none",
                 fontWeight: 800,
                 fontFamily: HOME.fontBody,
-                fontSize: "0.98rem",
+                fontSize: isRegister ? "0.92rem" : "0.98rem",
                 borderRadius: "12px",
-                py: { xs: 1.3, md: 1.15, lg: 1.3 },
-                [SHORT]: { py: 1 },
+                py: { xs: 1.3, md: isRegister ? 0.95 : 1.15, lg: isRegister ? 1.05 : 1.3 },
+                [SHORT]: { py: isRegister ? 0.8 : 1 },
+                mt: isRegister ? { md: 0.35 } : 0,
                 color: "#fff",
                 background: `linear-gradient(135deg, ${HOME.green} 0%, #0E3D73 100%)`,
                 boxShadow: "0 14px 32px rgba(27,94,168,0.28)",
@@ -530,15 +803,21 @@ export default function MarketplaceLogin() {
                 "&.Mui-disabled": { bgcolor: "rgba(27,94,168,0.45)", color: "#fff" },
               }}
             >
-              {loading ? <CircularProgress size={22} color="inherit" /> : "Sign in"}
+              {loading ? (
+                <CircularProgress size={22} color="inherit" />
+              ) : isRegister ? (
+                "Create account"
+              ) : (
+                "Sign in"
+              )}
             </Button>
           </Box>
 
           <Box
             sx={{
-              mt: { xs: 2, md: 1.75, lg: 2.15 },
-              pt: { xs: 1.75, md: 1.5, lg: 1.85 },
-              [SHORT]: { mt: 1.25, pt: 1.25 },
+              mt: { xs: 2, md: isRegister ? 1 : 1.75, lg: isRegister ? 1.15 : 2.15 },
+              pt: { xs: 1.75, md: isRegister ? 0.9 : 1.5, lg: isRegister ? 1 : 1.85 },
+              [SHORT]: { mt: isRegister ? 0.75 : 1.25, pt: isRegister ? 0.75 : 1.25 },
               [MICRO]: { mt: 0.75, pt: 0.75 },
               borderTop: `1px solid ${HOME.border}`,
             }}
@@ -546,15 +825,14 @@ export default function MarketplaceLogin() {
             <Button
               fullWidth
               variant="outlined"
-              disabled={!isOpen}
-              onClick={() => void goApply(navigate, { from: "/login", fromLabel: "Login" })}
+              onClick={() => switchMode(!isRegister)}
               sx={{
                 textTransform: "none",
                 fontWeight: 700,
                 fontFamily: HOME.fontBody,
                 borderRadius: "12px",
-                py: { xs: 1, md: 0.9, lg: 1.05 },
-                [SHORT]: { py: 0.75 },
+                py: { xs: 1, md: isRegister ? 0.7 : 0.9, lg: isRegister ? 0.8 : 1.05 },
+                [SHORT]: { py: 0.65 },
                 borderColor: "rgba(12,35,64,0.16)",
                 color: HOME.navyDeep,
                 bgcolor: "rgba(255,255,255,0.65)",
@@ -564,7 +842,7 @@ export default function MarketplaceLogin() {
                 },
               }}
             >
-              {isOpen ? "Start your application" : "Applications closed"}
+              {isRegister ? "Already have an account? Sign in" : "New here? Create an account"}
             </Button>
           </Box>
 
@@ -886,8 +1164,8 @@ export default function MarketplaceLogin() {
           }}
         />
         <IconButton
-          onClick={() => navigate("/")}
-          aria-label="Back to home"
+          onClick={handleBack}
+          aria-label="Go back"
           sx={{
             position: "absolute",
             top: 10,

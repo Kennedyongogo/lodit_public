@@ -552,7 +552,11 @@ export default function PublicHeader() {
             >
               <Button
                 variant="contained"
-                onClick={() => navigate("/login")}
+                onClick={() =>
+                  navigate(`/login?from=${encodeURIComponent(location.pathname + location.search)}`, {
+                    state: { from: location.pathname + location.search },
+                  })
+                }
                 sx={{
                   px: 2.75,
                   py: 1.15,
@@ -583,7 +587,12 @@ export default function PublicHeader() {
               </Button>
               <Button
                 variant="outlined"
-                onClick={() => navigate("/login?mode=register")}
+                onClick={() =>
+                  navigate(
+                    `/login?mode=register&from=${encodeURIComponent(location.pathname + location.search)}`,
+                    { state: { from: location.pathname + location.search } }
+                  )
+                }
                 sx={{
                   px: 2.2,
                   py: 1.15,
@@ -808,7 +817,9 @@ export default function PublicHeader() {
               fullWidth
               onClick={() => {
                 setMobileMenuOpen(false);
-                navigate("/login");
+                navigate(`/login?from=${encodeURIComponent(location.pathname + location.search)}`, {
+                  state: { from: location.pathname + location.search },
+                });
               }}
               sx={{
                 px: 3,
@@ -836,7 +847,10 @@ export default function PublicHeader() {
               fullWidth
               onClick={() => {
                 setMobileMenuOpen(false);
-                navigate("/login?mode=register");
+                navigate(
+                  `/login?mode=register&from=${encodeURIComponent(location.pathname + location.search)}`,
+                  { state: { from: location.pathname + location.search } }
+                );
               }}
               sx={{
                 px: 3,
