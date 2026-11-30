@@ -376,7 +376,7 @@ export default function PublicHeader() {
                   <Typography
                     component="span"
                     sx={{
-                      fontFamily: '"Plus Jakarta Sans", "Open Sans", system-ui, sans-serif',
+                      fontFamily: '"Inter", system-ui, -apple-system, sans-serif',
                       fontSize: { xs: "0.78rem", sm: "0.88rem", md: "0.95rem", lg: "1.05rem" },
                       fontWeight: 800,
                       lineHeight: 1.15,

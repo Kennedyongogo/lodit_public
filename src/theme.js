@@ -63,7 +63,7 @@ const theme = createTheme({
     earthTones: earthTones,
   },
   typography: {
-    fontFamily: '"Cormorant Garamond", "Open Sans", "Roboto", "Helvetica", "Arial", sans-serif',
+    fontFamily: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     h1: {
       fontWeight: 500,
       color: earthTones.brown.dark,

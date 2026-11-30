@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AppBar,
+  Avatar,
   Box,
   Button,
   Divider,
@@ -10,7 +11,8 @@ import {
   ListItem,
   ListItemIcon,
   ListItemText,
-  Stack,
+  Menu,
+  MenuItem,
   Toolbar,
   Typography,
 } from "@mui/material";
@@ -19,6 +21,7 @@ import {
   Close,
   DashboardRounded,
   LocalShippingRounded,
+  LogoutRounded,
   Menu as MenuIcon,
 } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -39,16 +42,38 @@ function readAuthUser() {
   }
 }
 
+function initialsFromName(name = "") {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "U";
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
+}
+
 export default function PrivateHeader() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileAnchor, setProfileAnchor] = useState(null);
   const [authUser, setAuthUser] = useState(() => readAuthUser());
 
   useEffect(() => {
     setAuthUser(readAuthUser());
     setMobileOpen(false);
+    setProfileAnchor(null);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const refreshUser = () => setAuthUser(readAuthUser());
+    window.addEventListener("lodit-auth-user", refreshUser);
+    window.addEventListener("storage", refreshUser);
+    return () => {
+      window.removeEventListener("lodit-auth-user", refreshUser);
+      window.removeEventListener("storage", refreshUser);
+    };
+  }, []);
 
   const onCustomerArea = location.pathname.startsWith("/customer");
   const isCustomer = authUser?.role === "customer" || onCustomerArea;
@@ -83,14 +108,17 @@ export default function PrivateHeader() {
     return [];
   }, [isCustomer, isDriver]);
 
-  const brandLabel = isCustomer ? "LODIT Customer" : "LODIT Driver";
   const homeRoute = isCustomer ? "/customer/map" : "/driver";
+  const displayName = authUser?.full_name || "Signed in";
+  const avatarSrc = authUser?.profile_image_url || "";
+  const avatarInitials = initialsFromName(displayName);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setAuthUser(null);
     setMobileOpen(false);
+    setProfileAnchor(null);
     navigate("/login", { replace: true });
   };
 
@@ -98,6 +126,73 @@ export default function PrivateHeader() {
     setMobileOpen(false);
     navigate(route);
   };
+
+  const profileTrigger = (
+    <Box
+      component="button"
+      type="button"
+      onClick={(e) => setProfileAnchor(e.currentTarget)}
+      aria-label="Open profile menu"
+      sx={{
+        all: "unset",
+        boxSizing: "border-box",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        gap: 1.1,
+        minWidth: 0,
+        px: 0.75,
+        py: 0.5,
+        borderRadius: 999,
+        transition: "background-color 0.2s ease",
+        "&:hover": { bgcolor: "rgba(12, 35, 64, 0.05)" },
+        "&:focus-visible": {
+          outline: `2px solid ${BRAND.gold}`,
+          outlineOffset: 2,
+        },
+      }}
+    >
+      <Typography
+        sx={{
+          fontWeight: 700,
+          color: BRAND.navyDeep,
+          fontSize: { xs: "0.82rem", sm: "0.9rem" },
+          lineHeight: 1.2,
+          maxWidth: { xs: 88, sm: 140, md: 160 },
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          textAlign: "right",
+        }}
+      >
+        {displayName}
+      </Typography>
+      <Box
+        sx={{
+          p: "2px",
+          borderRadius: "50%",
+          background: `linear-gradient(135deg, ${BRAND.gold} 0%, ${BRAND.goldMuted} 100%)`,
+          flexShrink: 0,
+        }}
+      >
+        <Avatar
+          src={avatarSrc || undefined}
+          alt={displayName}
+          sx={{
+            width: { xs: 36, sm: 40 },
+            height: { xs: 36, sm: 40 },
+            bgcolor: BRAND.navyDeep,
+            color: "#fff",
+            fontWeight: 800,
+            fontSize: "0.85rem",
+            border: "2px solid #fff",
+          }}
+        >
+          {avatarInitials}
+        </Avatar>
+      </Box>
+    </Box>
+  );
 
   return (
     <>
@@ -130,30 +225,6 @@ export default function PrivateHeader() {
             }}
           >
             <BrandLogoMark size={34} />
-            <Box sx={{ minWidth: 0, display: { xs: "none", sm: "block" } }}>
-              <Typography
-                sx={{
-                  fontWeight: 800,
-                  color: BRAND.navyDeep,
-                  fontSize: "0.95rem",
-                  lineHeight: 1.1,
-                }}
-              >
-                {brandLabel}
-              </Typography>
-              <Typography
-                sx={{
-                  color: "rgba(11,31,58,0.6)",
-                  fontSize: "0.72rem",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  maxWidth: 180,
-                }}
-              >
-                {authUser?.full_name || "Signed in"}
-              </Typography>
-            </Box>
           </Box>
 
           <Box
@@ -192,48 +263,58 @@ export default function PrivateHeader() {
 
           <Box
             sx={{
-              display: { xs: "none", md: "flex" },
+              display: "flex",
               ml: "auto",
               alignItems: "center",
+              gap: 0.75,
             }}
           >
-            <Button
-              variant="outlined"
-              onClick={handleLogout}
+            {profileTrigger}
+            <IconButton
+              onClick={() => setMobileOpen(true)}
               sx={{
-                textTransform: "none",
-                fontWeight: 700,
-                borderRadius: 2,
+                display: { xs: "flex", md: "none" },
                 color: BRAND.navyDeep,
-                borderColor: BRAND.navyDeep,
-                borderWidth: 1.5,
-                px: 2.25,
-                py: 1,
-                "&:hover": {
-                  borderColor: BRAND.gold,
-                  color: BRAND.gold,
-                  bgcolor: "#fff",
-                },
+                borderRadius: "12px",
               }}
+              aria-label="Open menu"
             >
-              Logout
-            </Button>
+              <MenuIcon />
+            </IconButton>
           </Box>
-
-          <IconButton
-            onClick={() => setMobileOpen(true)}
-            sx={{
-              display: { xs: "flex", md: "none" },
-              ml: "auto",
-              color: BRAND.navyDeep,
-              borderRadius: "12px",
-            }}
-            aria-label="Open menu"
-          >
-            <MenuIcon />
-          </IconButton>
         </Toolbar>
       </AppBar>
+
+      <Menu
+        anchorEl={profileAnchor}
+        open={Boolean(profileAnchor)}
+        onClose={() => setProfileAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        PaperProps={{
+          sx: {
+            mt: 1,
+            minWidth: 180,
+            borderRadius: 2.5,
+            border: `1px solid ${BRAND.surfaceBorder}`,
+            boxShadow: "0 12px 28px rgba(8, 22, 43, 0.14)",
+          },
+        }}
+      >
+        <MenuItem
+          onClick={handleLogout}
+          sx={{
+            gap: 1,
+            fontWeight: 700,
+            color: BRAND.navyDeep,
+            py: 1.15,
+            "&:hover": { color: BRAND.gold, bgcolor: "rgba(241,90,34,0.08)" },
+          }}
+        >
+          <LogoutRounded fontSize="small" />
+          Logout
+        </MenuItem>
+      </Menu>
 
       <Drawer
         anchor="right"
@@ -345,34 +426,35 @@ export default function PrivateHeader() {
                 </ListItem>
               );
             })}
+            <ListItem
+              dense
+              onClick={handleLogout}
+              sx={{
+                cursor: "pointer",
+                borderRadius: "12px",
+                py: 1,
+                px: 1.5,
+                mt: 0.5,
+                transition: "all 0.3s ease",
+                "&:hover": {
+                  backgroundColor: `${BRAND.gold}15`,
+                  transform: "translateX(8px)",
+                },
+              }}
+            >
+              <ListItemIcon sx={{ color: BRAND.gold, minWidth: 32 }}>
+                <LogoutRounded fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Logout"
+                primaryTypographyProps={{
+                  fontSize: { xs: "0.9rem", sm: "1rem" },
+                  fontWeight: 700,
+                  color: BRAND.navy,
+                }}
+              />
+            </ListItem>
           </List>
-          <Divider sx={{ my: 1.5, borderColor: BRAND.surfaceBorder }} />
-          <Button
-            variant="outlined"
-            fullWidth
-            onClick={handleLogout}
-            sx={{
-              px: 3,
-              py: 1.35,
-              fontSize: "0.875rem",
-              fontWeight: 700,
-              borderRadius: 2,
-              color: BRAND.navyDeep,
-              borderColor: BRAND.navyDeep,
-              textTransform: "none",
-              borderWidth: 1.5,
-              bgcolor: "rgba(255,255,255,0.9)",
-              transition: "all 0.3s ease",
-              "&:hover": {
-                borderColor: BRAND.gold,
-                color: BRAND.gold,
-                bgcolor: "#fff",
-                transform: "translateY(-2px)",
-              },
-            }}
-          >
-            Logout
-          </Button>
         </Box>
       </Drawer>
 

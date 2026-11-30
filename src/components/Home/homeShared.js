@@ -33,8 +33,8 @@ export const HOME = {
   heroSplitGreenLight: BRAND.greenLight,
   navyGradient: `linear-gradient(135deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 55%, ${BRAND.navyMid} 100%)`,
   goldGradient: `linear-gradient(135deg, ${BRAND.gold} 0%, ${BRAND.goldMuted} 100%)`,
-  fontDisplay: '"Plus Jakarta Sans", "Open Sans", system-ui, sans-serif',
-  fontBody: '"Plus Jakarta Sans", "Open Sans", system-ui, sans-serif',
+  fontDisplay: '"Inter", system-ui, -apple-system, sans-serif',
+  fontBody: '"Inter", system-ui, -apple-system, sans-serif',
 };
 
 export const homeSectionPadding = {

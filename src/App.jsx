@@ -71,7 +71,10 @@ function AppLayout() {
       <ScrollToTop />
       {showPrivateHeader ? <PrivateHeader /> : null}
       {showPublicHeader ? <PublicHeader /> : null}
-      <Box component="main" sx={{ flex: 1, width: "100%" }}>
+      <Box
+        component="main"
+        sx={{ flex: 1, width: "100%", maxWidth: "100%", minWidth: 0, overflowX: "hidden" }}
+      >
         <Suspense fallback={<BrandPageLoader />}>
           <Routes>
             <Route path="/" element={<Home />} />
