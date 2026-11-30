@@ -20,6 +20,7 @@ import useLiveLocation from "../hooks/useLiveLocation";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
+const MAP_MAX_ZOOM = 22;
 
 const meIcon = new L.DivIcon({
   className: "lodit-driver-live-marker",
@@ -183,6 +184,8 @@ export default function DriverMap() {
               location ? [location.latitude, location.longitude] : KENYA_CENTER
             }
             zoom={location ? 14 : KENYA_ZOOM}
+            minZoom={3}
+            maxZoom={MAP_MAX_ZOOM}
             style={{ height: "100%", width: "100%" }}
             scrollWheelZoom
             whenReady={(event) => {
@@ -192,6 +195,8 @@ export default function DriverMap() {
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              maxZoom={MAP_MAX_ZOOM}
+              maxNativeZoom={19}
             />
             <FollowMe location={location} enabled={followMe} />
 

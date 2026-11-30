@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup, CircleMarker, useMap } from "react-leaflet";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useNavigate } from "react-router-dom";
@@ -17,28 +17,90 @@ import { HOME } from "../components/Home/homeShared";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
+/** Effectively unlimited zoom (tiles overzoom past OSM native ~19). */
+const MAP_MAX_ZOOM = 28;
 const LOCATION_PUSH_MS = 20000;
+const DRIVER_MARKER_SIZE = 56;
 
-const driverIcon = new L.DivIcon({
-  className: "lodit-driver-marker",
-  html: `<div style="width:28px;height:28px;border-radius:50%;background:#1B5EA8;border:3px solid #fff;box-shadow:0 6px 16px rgba(8,22,43,.35);"></div>`,
-  iconSize: [28, 28],
-  iconAnchor: [14, 14],
-});
+const PERSON_FIGURE_SVG = `
+  <svg class="lodit-person-marker__svg" viewBox="0 0 64 96" width="36" height="54" aria-hidden="true">
+    <g class="lodit-person-marker__body">
+      <circle cx="32" cy="14" r="10" fill="#C8A840"/>
+      <path d="M20 30c0-2 5-4 12-4s12 2 12 4v22c0 2-3 4-6 4h-2l-2 28h-8l-2-28h-2c-3 0-6-2-6-4V30z" fill="#C8A840"/>
+      <path class="lodit-person-marker__arm lodit-person-marker__arm--left" d="M20 34c-6 4-10 10-11 16" stroke="#C8A840" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <path class="lodit-person-marker__arm lodit-person-marker__arm--right" d="M44 34c6 4 10 10 11 16" stroke="#C8A840" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <path class="lodit-person-marker__leg lodit-person-marker__leg--left" d="M26 78c-2 6-3 12-2 16" stroke="#0B1F3A" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <path class="lodit-person-marker__leg lodit-person-marker__leg--right" d="M38 78c2 6 3 12 2 16" stroke="#0B1F3A" stroke-width="5" stroke-linecap="round" fill="none"/>
+    </g>
+  </svg>
+`;
+
+function escapeHtmlAttr(value = "") {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
 const meIcon = new L.DivIcon({
-  className: "lodit-me-marker",
-  html: `<div style="width:30px;height:30px;border-radius:50%;background:#C8A840;border:3px solid #fff;box-shadow:0 0 0 6px rgba(200,168,64,.25),0 8px 18px rgba(8,22,43,.3);"></div>`,
-  iconSize: [30, 30],
-  iconAnchor: [15, 15],
+  className: "lodit-person-marker",
+  html: `
+    <div class="lodit-person-marker__wrap">
+      ${PERSON_FIGURE_SVG}
+      <div class="lodit-person-marker__shadow"></div>
+    </div>
+  `,
+  iconSize: [44, 64],
+  iconAnchor: [22, 60],
+  popupAnchor: [0, -52],
 });
 
+function createDriverVehicleIcon(imageUrl) {
+  const size = DRIVER_MARKER_SIZE;
+  const tip = 10;
+  const safeSrc = imageUrl ? escapeHtmlAttr(imageUrl) : "";
+  const inner = safeSrc
+    ? `<img class="lodit-vehicle-marker__img" src="${safeSrc}" alt="Vehicle" />`
+    : `<div class="lodit-vehicle-marker__fallback" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26">
+          <path fill="#ffffff" d="M18.9 6c-.2-.6-.8-1-1.4-1h-11c-.6 0-1.2.4-1.4 1L3 11v8c0 .6.4 1 1 1h1c.6 0 1-.4 1-1v-1h12v1c0 .6.4 1 1 1h1c.6 0 1-.4 1-1v-8l-2.1-5zM6.5 16c-.8 0-1.5-.7-1.5-1.5S5.7 13 6.5 13s1.5.7 1.5 1.5S7.3 16 6.5 16zm11 0c-.8 0-1.5-.7-1.5-1.5s.7-1.5 1.5-1.5 1.5.7 1.5 1.5-.7 1.5-1.5 1.5zM5 10l1.1-3h11.7l1.1 3H5z"/>
+        </svg>
+      </div>`;
+
+  return new L.DivIcon({
+    className: "lodit-vehicle-marker",
+    html: `
+      <div class="lodit-vehicle-marker__pin">
+        <div class="lodit-vehicle-marker__float">${inner}</div>
+        <div class="lodit-vehicle-marker__tip"></div>
+      </div>
+    `,
+    iconSize: [size, size + tip],
+    iconAnchor: [size / 2, size + tip - 2],
+    popupAnchor: [0, -(size / 2)],
+  });
+}
+
+const defaultDriverIcon = createDriverVehicleIcon(null);
+
+/** Follow pans to you but never lowers zoom, and only boosts once when follow turns on. */
 function FitToMe({ me, enabled }) {
   const map = useMap();
+  const followArmed = useRef(false);
+
   useEffect(() => {
-    if (!enabled || me?.latitude == null || me?.longitude == null) return;
-    map.setView([me.latitude, me.longitude], Math.max(map.getZoom(), 12), { animate: true });
+    if (!enabled) {
+      followArmed.current = false;
+      return;
+    }
+    if (me?.latitude == null || me?.longitude == null) return;
+
+    // Never change zoom while following — only pan to the true location.
+    followArmed.current = true;
+    map.panTo([me.latitude, me.longitude], { animate: true });
   }, [enabled, map, me]);
+
   return null;
 }
 
@@ -49,6 +111,37 @@ function authHeaders() {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
+}
+
+function mediaHref(url) {
+  if (!url) return null;
+  if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
+  if (url.startsWith("/")) return url;
+  return `/${url}`;
+}
+
+function DriverMarkerPopup({ driver }) {
+  const vehicle = driver.vehicle || null;
+  const vehicleLabel = [vehicle?.make, vehicle?.model].filter(Boolean).join(" ");
+  const typeLabel = vehicle?.vehicle_type || null;
+
+  return (
+    <Box sx={{ minWidth: 160, maxWidth: 220, fontFamily: HOME.fontBody, color: HOME.navyDeep }}>
+      <Box sx={{ fontWeight: 800, fontSize: "0.92rem", lineHeight: 1.25, mb: 0.35 }}>
+        {driver.full_name}
+      </Box>
+      <Box sx={{ fontSize: "0.75rem", color: "rgba(11,31,58,0.62)", mb: 0.5 }}>
+        {typeLabel || "Driver"}
+        {vehicle?.registration_number ? ` · ${vehicle.registration_number}` : ""}
+      </Box>
+      {vehicleLabel ? (
+        <Box sx={{ fontSize: "0.78rem", fontWeight: 600, mb: 0.35 }}>{vehicleLabel}</Box>
+      ) : null}
+      {driver.phone ? (
+        <Box sx={{ fontSize: "0.78rem", color: "rgba(11,31,58,0.72)" }}>{driver.phone}</Box>
+      ) : null}
+    </Box>
+  );
 }
 
 export default function CustomerMap() {
@@ -170,6 +263,15 @@ export default function CustomerMap() {
 
   const driverCount = drivers.length;
 
+  const driverIcons = useMemo(() => {
+    const map = new Map();
+    for (const driver of drivers) {
+      const src = mediaHref(driver.vehicle?.image_url);
+      map.set(driver.id, src ? createDriverVehicleIcon(src) : defaultDriverIcon);
+    }
+    return map;
+  }, [drivers]);
+
   return (
     <Box
       sx={{
@@ -191,6 +293,10 @@ export default function CustomerMap() {
           <MapContainer
             center={KENYA_CENTER}
             zoom={KENYA_ZOOM}
+            minZoom={2}
+            maxZoom={MAP_MAX_ZOOM}
+            zoomSnap={0}
+            zoomDelta={0.5}
             style={{ height: "100%", width: "100%" }}
             scrollWheelZoom
             whenReady={(event) => {
@@ -200,53 +306,37 @@ export default function CustomerMap() {
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              maxZoom={MAP_MAX_ZOOM}
+              maxNativeZoom={19}
             />
             <FitToMe me={meLocation} enabled={followMe} />
+
+            {meLocation ? (
+              <Marker
+                position={[meLocation.latitude, meLocation.longitude]}
+                icon={meIcon}
+                zIndexOffset={500}
+              >
+                <Popup>
+                  <strong>You</strong>
+                  <br />
+                  Customer location
+                </Popup>
+              </Marker>
+            ) : null}
 
             {drivers.map((driver) => (
               <Marker
                 key={driver.id}
                 position={[driver.latitude, driver.longitude]}
-                icon={driverIcon}
+                icon={driverIcons.get(driver.id) || defaultDriverIcon}
+                zIndexOffset={300}
               >
-                <Popup>
-                  <strong>{driver.full_name}</strong>
-                  <br />
-                  Driver
-                  {driver.phone ? (
-                    <>
-                      <br />
-                      {driver.phone}
-                    </>
-                  ) : null}
+                <Popup minWidth={180} maxWidth={240}>
+                  <DriverMarkerPopup driver={driver} />
                 </Popup>
               </Marker>
             ))}
-
-            {meLocation ? (
-              <>
-                <CircleMarker
-                  center={[meLocation.latitude, meLocation.longitude]}
-                  radius={18}
-                  pathOptions={{
-                    color: "#C8A840",
-                    fillColor: "#C8A840",
-                    fillOpacity: 0.15,
-                    weight: 1,
-                  }}
-                />
-                <Marker
-                  position={[meLocation.latitude, meLocation.longitude]}
-                  icon={meIcon}
-                >
-                  <Popup>
-                    <strong>You</strong>
-                    <br />
-                    Customer location
-                  </Popup>
-                </Marker>
-              </>
-            ) : null}
           </MapContainer>
         )}
 

@@ -64,12 +64,23 @@ function authHeaders(isForm = false) {
 const fieldSx = {
   width: "100%",
   minWidth: 0,
+  overflow: "visible",
   fontFamily: HOME.fontBody,
   "& .MuiInputLabel-root": {
     fontFamily: HOME.fontBody,
     fontWeight: 600,
     fontSize: "0.875rem",
     color: HOME.inkSoft,
+    maxWidth: "calc(100% - 28px)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+    maxWidth: "calc(133% - 24px)",
+    overflow: "visible",
+    textOverflow: "clip",
+    whiteSpace: "nowrap",
   },
   "& .MuiInputLabel-root.Mui-focused": {
     color: HOME.navyMid,
@@ -83,6 +94,7 @@ const fieldSx = {
     bgcolor: "#fff",
     borderRadius: 2,
     minHeight: 48,
+    overflow: "visible",
     transition: "box-shadow 0.16s ease, background-color 0.16s ease",
     boxShadow: "inset 0 0 0 1px transparent, 0 1px 2px rgba(11,31,58,0.04)",
     "& fieldset": {
@@ -110,11 +122,27 @@ const fieldSx = {
       opacity: 0.85,
     },
   },
+  "& .MuiOutlinedInput-notchedOutline legend": {
+    maxWidth: "100%",
+  },
   "& .MuiFormHelperText-root": {
     fontFamily: HOME.fontBody,
     mx: 0.25,
   },
 };
+
+/** Labels always float (shrunk) — never sit inside the empty field. */
+const fieldLabelProps = { shrink: true };
+
+function SetupField({ InputLabelProps, sx, ...props }) {
+  return (
+    <TextField
+      {...props}
+      InputLabelProps={{ ...fieldLabelProps, ...InputLabelProps }}
+      sx={sx ? [fieldSx, ...(Array.isArray(sx) ? sx : [sx])] : fieldSx}
+    />
+  );
+}
 
 const formSidePad = { xs: 0.75, sm: 1.25, md: 1.5 };
 
@@ -123,13 +151,16 @@ const formGridSx = {
   maxWidth: "100%",
   boxSizing: "border-box",
   px: formSidePad,
+  /* Leave room so floating labels on the first row are not clipped */
+  pt: { xs: 1.25, sm: 1.35, md: 1.5 },
+  overflow: "visible",
   display: "grid",
   gridTemplateColumns: {
     xs: "1fr",
     sm: "repeat(2, minmax(0, 1fr))",
   },
   columnGap: { xs: 1.25, sm: 1.5, md: 1.75 },
-  rowGap: { xs: 1.5, sm: 1.6, md: 1.75 },
+  rowGap: { xs: 1.75, sm: 1.85, md: 2 },
   alignContent: "start",
   alignSelf: "stretch",
 };
@@ -1212,6 +1243,12 @@ export default function DriverSetup() {
     }
   };
 
+  const toNullableNumber = (value) => {
+    if (value == null || String(value).trim() === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const saveCost = async () => {
     if (!vehicleId) {
       await Swal.fire({
@@ -1229,25 +1266,45 @@ export default function DriverSetup() {
         method: "PUT",
         headers: authHeaders(),
         body: JSON.stringify({
-          fuel_consumption_km_per_liter: cost.fuel_consumption_km_per_liter
-            ? Number(cost.fuel_consumption_km_per_liter)
-            : null,
-          driver_cost_per_trip: cost.driver_cost_per_trip
-            ? Number(cost.driver_cost_per_trip)
-            : null,
-          maintenance_cost_per_km: cost.maintenance_cost_per_km
-            ? Number(cost.maintenance_cost_per_km)
-            : null,
-          tyre_cost_per_km: cost.tyre_cost_per_km ? Number(cost.tyre_cost_per_km) : null,
-          depreciation_cost_per_km: cost.depreciation_cost_per_km
-            ? Number(cost.depreciation_cost_per_km)
-            : null,
-          target_margin_pct: cost.target_margin_pct ? Number(cost.target_margin_pct) : null,
-          min_trip_charge: cost.min_trip_charge ? Number(cost.min_trip_charge) : null,
+          fuel_consumption_km_per_liter: toNullableNumber(cost.fuel_consumption_km_per_liter),
+          driver_cost_per_trip: toNullableNumber(cost.driver_cost_per_trip),
+          maintenance_cost_per_km: toNullableNumber(cost.maintenance_cost_per_km),
+          tyre_cost_per_km: toNullableNumber(cost.tyre_cost_per_km),
+          depreciation_cost_per_km: toNullableNumber(cost.depreciation_cost_per_km),
+          target_margin_pct: toNullableNumber(cost.target_margin_pct),
+          min_trip_charge: toNullableNumber(cost.min_trip_charge),
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Could not save costs");
+
+      const saved = data.data || {};
+      setCost({
+        fuel_consumption_km_per_liter:
+          saved.fuel_consumption_km_per_liter != null
+            ? String(saved.fuel_consumption_km_per_liter)
+            : cost.fuel_consumption_km_per_liter,
+        driver_cost_per_trip:
+          saved.driver_cost_per_trip != null
+            ? String(saved.driver_cost_per_trip)
+            : cost.driver_cost_per_trip,
+        maintenance_cost_per_km:
+          saved.maintenance_cost_per_km != null
+            ? String(saved.maintenance_cost_per_km)
+            : cost.maintenance_cost_per_km,
+        tyre_cost_per_km:
+          saved.tyre_cost_per_km != null ? String(saved.tyre_cost_per_km) : cost.tyre_cost_per_km,
+        depreciation_cost_per_km:
+          saved.depreciation_cost_per_km != null
+            ? String(saved.depreciation_cost_per_km)
+            : cost.depreciation_cost_per_km,
+        target_margin_pct:
+          saved.target_margin_pct != null
+            ? String(saved.target_margin_pct)
+            : cost.target_margin_pct,
+        min_trip_charge:
+          saved.min_trip_charge != null ? String(saved.min_trip_charge) : cost.min_trip_charge,
+      });
 
       if (setupComplete) {
         await Swal.fire({
@@ -1791,10 +1848,11 @@ export default function DriverSetup() {
             display: "flex",
             alignItems: isSummary ? "stretch" : { xs: "flex-start", md: "center" },
             justifyContent: "center",
-            overflowY: isSummary ? "visible" : { xs: "auto", md: "hidden" },
+            overflowY: isSummary ? "visible" : { xs: "auto", md: "auto" },
+            overflowX: "hidden",
             scrollbarWidth: "none",
             "&::-webkit-scrollbar": { display: "none" },
-            py: isSummary ? 0 : { xs: 0.5, md: 0 },
+            py: isSummary ? 0 : { xs: 0.75, md: 1 },
           }}
         >
           {isSummary ? (
@@ -2160,92 +2218,80 @@ export default function DriverSetup() {
 
           {view === "wizard" && step === 2 && (
             <Box sx={formGrid3Sx}>
-              <TextField
+              <SetupField
                 label="License number"
                 value={profile.license_number}
                 onChange={(e) => setProfile((p) => ({ ...p, license_number: e.target.value }))}
                 required
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="License class"
                 value={profile.license_class}
                 onChange={(e) => setProfile((p) => ({ ...p, license_class: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="License expiry"
                 type="date"
-                InputLabelProps={{ shrink: true }}
                 value={profile.license_expiry_date}
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, license_expiry_date: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="National ID"
                 value={profile.id_number}
                 onChange={(e) => setProfile((p) => ({ ...p, id_number: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Years experience"
                 type="number"
                 value={profile.years_experience}
                 onChange={(e) => setProfile((p) => ({ ...p, years_experience: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="WhatsApp phone"
                 value={profile.whatsapp_phone}
                 onChange={(e) => setProfile((p) => ({ ...p, whatsapp_phone: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="KRA PIN"
                 value={profile.kra_pin}
                 onChange={(e) => setProfile((p) => ({ ...p, kra_pin: e.target.value }))}
-                sx={fieldSx}
               />
             </Box>
           )}
 
           {view === "wizard" && step === 3 && (
-            <Box sx={formGridSx}>
-              <TextField
+            <Box sx={formGrid3Sx}>
+              <SetupField
                 label="Emergency contact name"
                 value={profile.emergency_contact_name}
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, emergency_contact_name: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Emergency contact phone"
                 value={profile.emergency_contact_phone}
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, emergency_contact_phone: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Transporter legal name"
                 value={profile.transporter_legal_name}
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, transporter_legal_name: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Transporter display name"
                 value={profile.transporter_display_name}
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, transporter_display_name: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Business registration number"
                 value={profile.transporter_registration_number}
                 onChange={(e) =>
@@ -2254,27 +2300,24 @@ export default function DriverSetup() {
                     transporter_registration_number: e.target.value,
                   }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Tax PIN"
                 value={profile.transporter_tax_pin}
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, transporter_tax_pin: e.target.value }))
                 }
-                sx={fieldSx}
               />
             </Box>
           )}
 
           {view === "wizard" && step === 4 && (
             <Box sx={formGrid3Sx}>
-              <TextField
+              <SetupField
                 select
                 label="Vehicle type"
                 value={vehicle.vehicle_type_id}
                 onChange={(e) => setVehicle((v) => ({ ...v, vehicle_type_id: e.target.value }))}
-                sx={fieldSx}
               >
                 {vehicleTypes.length === 0 ? (
                   <MenuItem value="" disabled>
@@ -2287,8 +2330,8 @@ export default function DriverSetup() {
                     </MenuItem>
                   ))
                 )}
-              </TextField>
-              <TextField
+              </SetupField>
+              <SetupField
                 label="Registration number"
                 value={vehicle.registration_number}
                 onChange={(e) =>
@@ -2298,118 +2341,103 @@ export default function DriverSetup() {
                   }))
                 }
                 required
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Make"
                 value={vehicle.make}
                 onChange={(e) => setVehicle((v) => ({ ...v, make: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Model"
                 value={vehicle.model}
                 onChange={(e) => setVehicle((v) => ({ ...v, model: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Year"
                 type="number"
                 value={vehicle.year}
                 onChange={(e) => setVehicle((v) => ({ ...v, year: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Color"
                 value={vehicle.color}
                 onChange={(e) => setVehicle((v) => ({ ...v, color: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 select
                 label="Fuel"
                 value={vehicle.fuel_type}
                 onChange={(e) => setVehicle((v) => ({ ...v, fuel_type: e.target.value }))}
-                sx={fieldSx}
               >
                 <MenuItem value="diesel">Diesel</MenuItem>
                 <MenuItem value="petrol">Petrol</MenuItem>
                 <MenuItem value="hybrid">Hybrid</MenuItem>
                 <MenuItem value="electric">Electric</MenuItem>
-              </TextField>
-              <TextField
+              </SetupField>
+              <SetupField
                 label="Payload (kg)"
                 type="number"
                 value={vehicle.payload_kg}
                 onChange={(e) => setVehicle((v) => ({ ...v, payload_kg: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Cargo volume (m³)"
                 type="number"
                 value={vehicle.cargo_volume_m3}
                 onChange={(e) => setVehicle((v) => ({ ...v, cargo_volume_m3: e.target.value }))}
-                sx={fieldSx}
               />
             </Box>
           )}
 
           {view === "wizard" && step === 5 && (
             <Box sx={formGrid3Sx}>
-              <TextField
+              <SetupField
                 label="Fuel consumption (km / L)"
                 type="number"
                 value={cost.fuel_consumption_km_per_liter}
                 onChange={(e) =>
                   setCost((c) => ({ ...c, fuel_consumption_km_per_liter: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Driver cost / trip (KES)"
                 type="number"
                 value={cost.driver_cost_per_trip}
                 onChange={(e) => setCost((c) => ({ ...c, driver_cost_per_trip: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Maintenance / km (KES)"
                 type="number"
                 value={cost.maintenance_cost_per_km}
                 onChange={(e) =>
                   setCost((c) => ({ ...c, maintenance_cost_per_km: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Tyre cost / km (KES)"
                 type="number"
                 value={cost.tyre_cost_per_km}
                 onChange={(e) => setCost((c) => ({ ...c, tyre_cost_per_km: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Depreciation / km (KES)"
                 type="number"
                 value={cost.depreciation_cost_per_km}
                 onChange={(e) =>
                   setCost((c) => ({ ...c, depreciation_cost_per_km: e.target.value }))
                 }
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Target margin %"
                 type="number"
                 value={cost.target_margin_pct}
                 onChange={(e) => setCost((c) => ({ ...c, target_margin_pct: e.target.value }))}
-                sx={fieldSx}
               />
-              <TextField
+              <SetupField
                 label="Minimum trip charge (KES)"
                 type="number"
                 value={cost.min_trip_charge}
                 onChange={(e) => setCost((c) => ({ ...c, min_trip_charge: e.target.value }))}
-                sx={fieldSx}
               />
             </Box>
           )}
@@ -2586,32 +2614,28 @@ export default function DriverSetup() {
                     alignItems: "stretch",
                   }}
                 >
-                  <TextField
+                  <SetupField
                     select
                     label="Document type"
                     value={docType}
                     onChange={(e) => setDocType(e.target.value)}
-                    sx={fieldSx}
                   >
                     {DOCUMENT_TYPES.map((t) => (
                       <MenuItem key={t.value} value={t.value}>
                         {t.label}
                       </MenuItem>
                     ))}
-                  </TextField>
-                  <TextField
+                  </SetupField>
+                  <SetupField
                     label="Document number (optional)"
                     value={docNumber}
                     onChange={(e) => setDocNumber(e.target.value)}
-                    sx={fieldSx}
                   />
-                  <TextField
+                  <SetupField
                     label="Expiry date"
                     type="date"
-                    InputLabelProps={{ shrink: true }}
                     value={docExpiresAt}
                     onChange={(e) => setDocExpiresAt(e.target.value)}
-                    sx={fieldSx}
                   />
                   <Button
                     variant="outlined"
