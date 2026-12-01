@@ -23,6 +23,7 @@ import {
   LocalShippingRounded,
   LogoutRounded,
   Menu as MenuIcon,
+  RequestQuoteRounded,
 } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogoMark from "../common/BrandLogoMark";
@@ -85,7 +86,12 @@ export default function PrivateHeader() {
     if (isCustomer) {
       return [
         {
-          label: "LODIT Operations",
+          label: "Book a move",
+          icon: <RequestQuoteRounded />,
+          route: "/customer/book",
+        },
+        {
+          label: "Live map",
           icon: <LocalShippingRounded />,
           route: "/customer/map",
         },

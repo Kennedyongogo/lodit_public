@@ -670,6 +670,7 @@ export default function DriverSetup() {
   });
 
   const [cost, setCost] = useState({
+    rate_per_km: "",
     fuel_consumption_km_per_liter: "",
     driver_cost_per_trip: "",
     maintenance_cost_per_km: "",
@@ -677,6 +678,8 @@ export default function DriverSetup() {
     depreciation_cost_per_km: "",
     target_margin_pct: "15",
     min_trip_charge: "",
+    loading_fee: "",
+    offloading_fee: "",
   });
 
   useLiveLocation({
@@ -809,6 +812,8 @@ export default function DriverSetup() {
 
         if (existingCost) {
           setCost({
+            rate_per_km:
+              existingCost.rate_per_km != null ? String(existingCost.rate_per_km) : "",
             fuel_consumption_km_per_liter:
               existingCost.fuel_consumption_km_per_liter != null
                 ? String(existingCost.fuel_consumption_km_per_liter)
@@ -837,6 +842,10 @@ export default function DriverSetup() {
               existingCost.min_trip_charge != null
                 ? String(existingCost.min_trip_charge)
                 : "",
+            loading_fee:
+              existingCost.loading_fee != null ? String(existingCost.loading_fee) : "",
+            offloading_fee:
+              existingCost.offloading_fee != null ? String(existingCost.offloading_fee) : "",
           });
         }
 
@@ -1266,6 +1275,7 @@ export default function DriverSetup() {
         method: "PUT",
         headers: authHeaders(),
         body: JSON.stringify({
+          rate_per_km: toNullableNumber(cost.rate_per_km),
           fuel_consumption_km_per_liter: toNullableNumber(cost.fuel_consumption_km_per_liter),
           driver_cost_per_trip: toNullableNumber(cost.driver_cost_per_trip),
           maintenance_cost_per_km: toNullableNumber(cost.maintenance_cost_per_km),
@@ -1273,6 +1283,8 @@ export default function DriverSetup() {
           depreciation_cost_per_km: toNullableNumber(cost.depreciation_cost_per_km),
           target_margin_pct: toNullableNumber(cost.target_margin_pct),
           min_trip_charge: toNullableNumber(cost.min_trip_charge),
+          loading_fee: toNullableNumber(cost.loading_fee),
+          offloading_fee: toNullableNumber(cost.offloading_fee),
         }),
       });
       const data = await res.json();
@@ -1280,6 +1292,8 @@ export default function DriverSetup() {
 
       const saved = data.data || {};
       setCost({
+        rate_per_km:
+          saved.rate_per_km != null ? String(saved.rate_per_km) : cost.rate_per_km,
         fuel_consumption_km_per_liter:
           saved.fuel_consumption_km_per_liter != null
             ? String(saved.fuel_consumption_km_per_liter)
@@ -1304,6 +1318,10 @@ export default function DriverSetup() {
             : cost.target_margin_pct,
         min_trip_charge:
           saved.min_trip_charge != null ? String(saved.min_trip_charge) : cost.min_trip_charge,
+        loading_fee:
+          saved.loading_fee != null ? String(saved.loading_fee) : cost.loading_fee,
+        offloading_fee:
+          saved.offloading_fee != null ? String(saved.offloading_fee) : cost.offloading_fee,
       });
 
       if (setupComplete) {
@@ -1984,6 +2002,9 @@ export default function DriverSetup() {
                 statusLabel="Step 5 complete"
                 onEdit={() => openStep(5)}
               >
+                <SummaryItem label="Rate per km (KES)" value={cost.rate_per_km} />
+                <SummaryItem label="Loading fee (KES)" value={cost.loading_fee} />
+                <SummaryItem label="Offloading fee (KES)" value={cost.offloading_fee} />
                 <SummaryItem
                   label="Fuel consumption (km / L)"
                   value={cost.fuel_consumption_km_per_liter}
@@ -2391,6 +2412,24 @@ export default function DriverSetup() {
 
           {view === "wizard" && step === 5 && (
             <Box sx={formGrid3Sx}>
+              <SetupField
+                label="Your rate per km (KES) *"
+                type="number"
+                value={cost.rate_per_km}
+                onChange={(e) => setCost((c) => ({ ...c, rate_per_km: e.target.value }))}
+              />
+              <SetupField
+                label="Loading fee (KES)"
+                type="number"
+                value={cost.loading_fee}
+                onChange={(e) => setCost((c) => ({ ...c, loading_fee: e.target.value }))}
+              />
+              <SetupField
+                label="Offloading fee (KES)"
+                type="number"
+                value={cost.offloading_fee}
+                onChange={(e) => setCost((c) => ({ ...c, offloading_fee: e.target.value }))}
+              />
               <SetupField
                 label="Fuel consumption (km / L)"
                 type="number"

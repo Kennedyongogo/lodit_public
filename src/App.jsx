@@ -19,6 +19,7 @@ const Home = lazy(() => import("./pages/Home"));
 const Team = lazy(() => import("./pages/Team"));
 const MarketplaceLogin = lazy(() => import("./pages/MarketplaceLogin"));
 const CustomerMap = lazy(() => import("./pages/CustomerMap"));
+const CustomerBook = lazy(() => import("./pages/CustomerBook"));
 const DriverHome = lazy(() => import("./pages/DriverHome"));
 const DriverSetup = lazy(() => import("./pages/DriverSetup"));
 const DriverMap = lazy(() => import("./pages/DriverMap"));
@@ -90,6 +91,7 @@ function AppLayout() {
             <Route path="/team" element={<Navigate to="/about-us" replace />} />
             <Route path="/login" element={<MarketplaceLogin />} />
             <Route path="/customer/map" element={<CustomerMap />} />
+            <Route path="/customer/book" element={<CustomerBook />} />
             <Route path="/driver" element={<DriverHome />} />
             <Route path="/driver/setup" element={<DriverSetup />} />
             <Route path="/driver/map" element={<DriverMap />} />

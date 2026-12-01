@@ -36,6 +36,13 @@ html {
   min-height: 100vh;
 }
 
+/* MUI CssBaseline sets img{max-width:100%} which breaks Leaflet tiles (grey maps) */
+.leaflet-container img.leaflet-tile,
+.leaflet-tile-container img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
 button {
   font-family: inherit;
 }
