@@ -854,24 +854,87 @@ export default function CustomerBook() {
             your declared kg.
           </Typography>
 
-          <TextField
-            label="Search catalog"
-            placeholder="Type a goods name, then press Enter"
-            value={catalogQ}
-            onChange={(e) => setCatalogQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitCatalogSearch();
-              }
-            }}
-            onBlur={() => {
-              if (catalogQ.trim()) commitCatalogSearch();
-            }}
-            helperText="e.g. washing machine, sofa, metal rod, maize sack"
-            fullWidth
-            sx={{ ...fieldSx, mb: 3, width: "100%" }}
-          />
+          <Box sx={{ position: "relative", mb: 3, width: "100%" }}>
+            <TextField
+              label="Search catalog"
+              placeholder="Type to see logistics catalog matches…"
+              value={catalogQ}
+              onChange={(e) => setCatalogQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitCatalogSearch();
+                }
+              }}
+              helperText="Matches come from your goods database only"
+              fullWidth
+              sx={{ ...fieldSx, width: "100%" }}
+            />
+            {catalogQ.trim() && filteredCatalog.length ? (
+              <Box
+                sx={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: "100%",
+                  mt: 0.5,
+                  zIndex: 20,
+                  maxHeight: 240,
+                  overflowY: "auto",
+                  bgcolor: "#fff",
+                  border: `1px solid ${HOME.border}`,
+                  borderRadius: 1.5,
+                  boxShadow: HOME.shadowMd,
+                }}
+              >
+                {filteredCatalog.slice(0, 8).map((g) => (
+                  <Box
+                    key={g.name}
+                    component="button"
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      selectGoods(g);
+                      setCatalogQ("");
+                    }}
+                    sx={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      appearance: "none",
+                      border: 0,
+                      borderBottom: `1px solid ${HOME.border}`,
+                      bgcolor: "transparent",
+                      px: 1.75,
+                      py: 1.15,
+                      cursor: "pointer",
+                      fontFamily: HOME.fontBody,
+                      fontSize: "0.92rem",
+                      fontWeight: 600,
+                      color: HOME.navyDeep,
+                      "&:hover": { bgcolor: "rgba(241,90,34,0.06)" },
+                      "&:last-child": { borderBottom: 0 },
+                    }}
+                  >
+                    {g.name}
+                    <Box
+                      component="span"
+                      sx={{
+                        display: "block",
+                        fontSize: "0.72rem",
+                        fontWeight: 500,
+                        color: HOME.inkMuted,
+                        mt: 0.15,
+                      }}
+                    >
+                      {g.category}
+                      {g.typical_weight_kg != null ? ` · ~${g.typical_weight_kg} kg` : ""}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            ) : null}
+          </Box>
 
           {form.item_name ? (
             <Box
