@@ -28,6 +28,7 @@ const DriverStatsHome = lazy(() => import("./pages/DriverStatsHome"));
 const DriverSetup = lazy(() => import("./pages/DriverSetup"));
 const DriverMap = lazy(() => import("./pages/DriverMap"));
 const DriverJobs = lazy(() => import("./pages/DriverJobs"));
+const LoditAssistant = lazy(() => import("./components/chat/LoditAssistant"));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -72,11 +73,24 @@ function AppLayout() {
       (isCustomerSession && isPrivateCustomerRoute));
   const showPublicHeader = !hideHeader && !showPrivateHeader;
 
+  // Signed-in customers and drivers get the member assistant. Everyone else
+  // (including visitors on the login page) gets the guest assistant.
+  const assistantIsMember =
+    hasToken && (authUser?.role === "customer" || authUser?.role === "driver");
+
   return (
     <>
       <ScrollToTop />
       {showPrivateHeader ? <PrivateHeader /> : null}
       {showPublicHeader ? <PublicHeader /> : null}
+      {authUser?.role !== "admin" ? (
+        <Suspense fallback={null}>
+          <LoditAssistant
+            key={assistantIsMember ? "member" : "guest"}
+            guest={!assistantIsMember}
+          />
+        </Suspense>
+      ) : null}
       <Box
         component="main"
         sx={{ flex: 1, width: "100%", maxWidth: "100%", minWidth: 0, overflowX: "hidden" }}
