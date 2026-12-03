@@ -19,10 +19,12 @@ const Home = lazy(() => import("./pages/Home"));
 const Team = lazy(() => import("./pages/Team"));
 const MarketplaceLogin = lazy(() => import("./pages/MarketplaceLogin"));
 const CustomerMap = lazy(() => import("./pages/CustomerMap"));
+const CustomerStatsHome = lazy(() => import("./pages/CustomerStatsHome"));
 const CustomerBook = lazy(() => import("./pages/CustomerBook"));
 const CustomerDeliveries = lazy(() => import("./pages/CustomerDeliveries"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const DriverHome = lazy(() => import("./pages/DriverHome"));
+const DriverStatsHome = lazy(() => import("./pages/DriverStatsHome"));
 const DriverSetup = lazy(() => import("./pages/DriverSetup"));
 const DriverMap = lazy(() => import("./pages/DriverMap"));
 const DriverJobs = lazy(() => import("./pages/DriverJobs"));
@@ -93,10 +95,12 @@ function AppLayout() {
             />
             <Route path="/team" element={<Navigate to="/about-us" replace />} />
             <Route path="/login" element={<MarketplaceLogin />} />
+            <Route path="/customer/home" element={<CustomerStatsHome />} />
             <Route path="/customer/map" element={<CustomerMap />} />
             <Route path="/customer/book" element={<CustomerBook />} />
             <Route path="/customer/deliveries" element={<CustomerDeliveries />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/driver/home" element={<DriverStatsHome />} />
             <Route path="/driver" element={<DriverHome />} />
             <Route path="/driver/setup" element={<DriverSetup />} />
             <Route path="/driver/map" element={<DriverMap />} />

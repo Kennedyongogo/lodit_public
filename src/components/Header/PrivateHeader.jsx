@@ -20,6 +20,7 @@ import {
   BuildRounded,
   Close,
   DashboardRounded,
+  HomeRounded,
   LocalShippingRounded,
   LogoutRounded,
   Menu as MenuIcon,
@@ -89,6 +90,11 @@ export default function PrivateHeader() {
     if (isCustomer) {
       return [
         {
+          label: "Home",
+          icon: <HomeRounded />,
+          route: "/customer/home",
+        },
+        {
           label: "Book a move",
           icon: <RequestQuoteRounded />,
           route: "/customer/book",
@@ -108,6 +114,11 @@ export default function PrivateHeader() {
     if (isDriver) {
       return [
         {
+          label: "Home",
+          icon: <HomeRounded />,
+          route: "/driver/home",
+        },
+        {
           label: "Workspace",
           icon: <DashboardRounded />,
           route: "/driver",
@@ -122,7 +133,7 @@ export default function PrivateHeader() {
     return [];
   }, [isCustomer, isDriver]);
 
-  const homeRoute = isCustomer ? "/customer/map" : "/driver";
+  const homeRoute = isCustomer ? "/customer/home" : "/driver/home";
   const displayName = authUser?.full_name || "Signed in";
   const avatarSrc = authUser?.profile_image_url || "";
   const avatarInitials = initialsFromName(displayName);

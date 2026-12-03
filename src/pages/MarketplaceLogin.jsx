@@ -241,9 +241,9 @@ export default function MarketplaceLogin() {
       });
 
       if (user.role === "driver") {
-        navigate("/driver", { replace: true });
+        navigate("/driver/home", { replace: true });
       } else if (user.role === "customer" || user.role === "admin") {
-        navigate("/customer/map", { replace: true });
+        navigate("/customer/home", { replace: true });
       } else {
         navigate("/", { replace: true });
       }
