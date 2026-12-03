@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 import {
   Box,
   Button,
+  ButtonGroup,
   Skeleton,
   Stack,
   Typography,
@@ -16,10 +19,81 @@ import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import MapRoundedIcon from "@mui/icons-material/MapRounded";
+import SatelliteAltRoundedIcon from "@mui/icons-material/SatelliteAltRounded";
+import OpenInFullRoundedIcon from "@mui/icons-material/OpenInFullRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import { HOME } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
+import useDriverJobs from "../hooks/useDriverJobs";
+import { JobRouteLayer, useOfferRoutes } from "../components/common/JobRoute";
+import LiveVehicleMarker, {
+  vehicleKindFromVehicle,
+  useTravelHeading,
+} from "../components/common/LiveVehicleMarker";
+
+const KENYA_CENTER = [-0.0236, 37.9062];
+const KENYA_ZOOM = 6;
+const WORKSPACE_TILES = {
+  osm: {
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  },
+  satellite: {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Tiles &copy; Esri",
+  },
+};
+
+/** Once per set of active jobs, zoom the card map to fit the job's route. */
+function FitJobRoute({ jobs, routes }) {
+  const map = useMap();
+  const fittedKey = useRef("");
+
+  useEffect(() => {
+    const key = jobs.map((job) => job.id).join(",");
+    if (!key || fittedKey.current === key) return;
+
+    const points = [];
+    for (const job of jobs) {
+      const route = routes[job.id];
+      if (route?.to_pickup) points.push(...route.to_pickup);
+      if (route?.pickup_to_dropoff) points.push(...route.pickup_to_dropoff);
+    }
+    if (points.length < 2) return;
+
+    fittedKey.current = key;
+    try {
+      map.fitBounds(points, { padding: [28, 28], maxZoom: 15 });
+    } catch {
+      /* ignore */
+    }
+  }, [jobs, routes, map]);
+
+  return null;
+}
+
+function WorkspaceMapFixSize() {
+  const map = useMap();
+  useEffect(() => {
+    const run = () => {
+      try {
+        map.invalidateSize({ pan: false });
+      } catch {
+        /* ignore */
+      }
+    };
+    run();
+    const ids = [60, 200, 500].map((ms) => setTimeout(run, ms));
+    window.addEventListener("resize", run);
+    return () => {
+      ids.forEach(clearTimeout);
+      window.removeEventListener("resize", run);
+    };
+  }, [map]);
+  return null;
+}
 
 function authHeaders() {
   const token = localStorage.getItem("token");
@@ -196,6 +270,8 @@ export default function DriverHome() {
   const [hasCost, setHasCost] = useState(false);
   const [hasImage, setHasImage] = useState(false);
   const [hasDocuments, setHasDocuments] = useState(false);
+  const [mapBase, setMapBase] = useState("osm");
+  const [vehicleKind, setVehicleKind] = useState("van");
 
   const { location, error: geoError, lastSyncedAt, online } = useLiveLocation({
     enabled: Boolean(user && localStorage.getItem("token")),
@@ -203,6 +279,12 @@ export default function DriverHome() {
     minMoveMeters: 10,
     forceIntervalMs: 10000,
   });
+  const heading = useTravelHeading(location);
+
+  const { active: activeJobs } = useDriverJobs({
+    enabled: Boolean(user && localStorage.getItem("token")),
+  });
+  const activeRoutes = useOfferRoutes(activeJobs, location);
 
   const loadSetup = useCallback(async () => {
     const res = await fetch("/api/drivers/me", { headers: authHeaders() });
@@ -229,7 +311,8 @@ export default function DriverHome() {
     const transporter = bundle?.owned_transporters?.[0];
     const vehicles =
       bundle?.owned_transporters?.flatMap((t) => t.vehicles || []) || [];
-    const withCost = vehicles.some((v) => v.cost_profile);
+    // Cost step is only done once a rate per km is saved (other fields are optional).
+    const withCost = vehicles.some((v) => v.cost_profile?.rate_per_km != null);
     const withImage = vehicles.some((v) => Boolean(v.image_url));
     const withDocs = vehicles.some((v) => (v.documents || []).length > 0);
 
@@ -246,6 +329,9 @@ export default function DriverHome() {
     setHasLicense(Boolean(profile?.license_number));
     setHasBusiness(withBusiness);
     setHasVehicle(vehicles.length > 0);
+    setVehicleKind(
+      vehicleKindFromVehicle(vehicles.find((v) => v.vehicle_type) || vehicles[0])
+    );
     setHasCost(Boolean(withCost));
     setHasImage(withImage);
     setHasDocuments(withDocs);
@@ -376,8 +462,10 @@ export default function DriverHome() {
 
   const doneCount = steps.filter((s) => s.done).length;
   const progress = Math.round((doneCount / steps.length) * 100);
-  const setupComplete = doneCount === steps.length;
   const activeIndex = steps.findIndex((s) => !s.done);
+  const sideSteps = steps.filter((s) => s.key === "photo" || s.key === "license");
+  const bottomSteps = steps.filter((s) => s.key !== "photo" && s.key !== "license");
+  const activeTile = WORKSPACE_TILES[mapBase] || WORKSPACE_TILES.osm;
 
   return (
     <Box
@@ -460,7 +548,7 @@ export default function DriverHome() {
                   gridTemplateColumns: {
                     xs: "minmax(0, 1fr)",
                     sm: "repeat(2, minmax(0, 1fr))",
-                    lg: "repeat(6, minmax(0, 1fr))",
+                    md: "repeat(6, minmax(0, 1fr))",
                   },
                   gap: { xs: 1.5, md: 2 },
                 }}
@@ -475,7 +563,8 @@ export default function DriverHome() {
                       borderRadius: 3,
                       bgcolor: "rgba(11,31,58,0.06)",
                       gridColumn: {
-                        lg: i >= 3 ? "span 3" : "span 2",
+                        sm: i === 2 ? "span 2" : "span 1",
+                        md: i >= 3 ? "span 3" : "span 2",
                       },
                     }}
                   />
@@ -498,271 +587,328 @@ export default function DriverHome() {
                 alignItems: "stretch",
               }}
             >
+              {/* Left: Kenya map */}
               <Box
                 sx={{
                   minWidth: 0,
                   maxWidth: "100%",
-                  p: { xs: 2, sm: 3, md: 3.5 },
                   borderRadius: 4,
-                  background: HOME.navyGradient,
-                  color: "#fff",
-                  position: "relative",
                   overflow: "hidden",
-                  minHeight: { xs: 200, md: 230 },
+                  bgcolor: "#fff",
+                  border: "1px solid rgba(11,31,58,0.08)",
+                  boxShadow: "0 12px 30px rgba(11,31,58,0.06)",
                   display: "flex",
                   flexDirection: "column",
-                  justifyContent: "space-between",
-                  animation: "loditHeroIn 0.5s ease both",
-                  "@keyframes loditHeroIn": {
-                    from: { opacity: 0, transform: "translateY(10px)" },
-                    to: { opacity: 1, transform: "translateY(0)" },
-                  },
+                  minHeight: { xs: 340, md: 440 },
                 }}
               >
-                <Box
-                  sx={{
-                    position: "absolute",
-                    width: 280,
-                    height: 280,
-                    right: -60,
-                    top: -80,
-                    borderRadius: "50%",
-                    background:
-                      "radial-gradient(circle, rgba(241,90,34,0.35) 0%, transparent 68%)",
-                    pointerEvents: "none",
-                  }}
-                />
-                <Box sx={{ position: "relative", maxWidth: "100%", minWidth: 0 }}>
-                  <Typography
-                    sx={{
-                      fontSize: "0.78rem",
-                      fontWeight: 700,
-                      letterSpacing: "0.12em",
-                      textTransform: "uppercase",
-                      color: "rgba(255,255,255,0.55)",
-                      mb: 1,
-                    }}
-                  >
-                    {setupComplete ? "Ready" : "Onboarding"}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      fontFamily: HOME.fontDisplay,
-                      fontWeight: 800,
-                      fontSize: { xs: "1.35rem", sm: "1.9rem", md: "2.15rem" },
-                      lineHeight: 1.15,
-                      letterSpacing: "-0.02em",
-                      overflowWrap: "anywhere",
-                      wordBreak: "break-word",
-                    }}
-                  >
-                    {setupComplete
-                      ? "You're ready for jobs"
-                      : "Complete your driver setup"}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      mt: 1.25,
-                      color: "rgba(255,255,255,0.72)",
-                      fontSize: { xs: "0.92rem", md: "1rem" },
-                      lineHeight: 1.55,
-                      maxWidth: { xs: "100%", sm: "42ch" },
-                      overflowWrap: "anywhere",
-                    }}
-                  >
-                    Finish profile, vehicle and costs. GPS stays live in the background
-                    as you move.
-                  </Typography>
-                </Box>
-
-                <Stack
-                  direction={{ xs: "column", sm: "row" }}
-                  spacing={1.25}
-                  sx={{ position: "relative", mt: 3, minWidth: 0, maxWidth: "100%" }}
-                >
-                  <Button
-                    variant="contained"
-                    endIcon={<ArrowForwardRoundedIcon />}
-                    onClick={() => {
-                      const nextStep = steps.find((s) => !s.done)?.n || 1;
-                      navigate(`/driver/setup?step=${nextStep}`, {
-                        state: { from: "home", step: nextStep },
-                      });
-                    }}
-                    sx={{
-                      textTransform: "none",
-                      fontWeight: 800,
-                      bgcolor: HOME.gold,
-                      color: "#fff",
-                      borderRadius: 2.5,
-                      px: { xs: 2, sm: 2.5 },
-                      py: 1.2,
-                      boxShadow: "0 10px 24px rgba(241,90,34,0.35)",
-                      "&:hover": { bgcolor: HOME.goldMuted },
-                      width: { xs: "100%", sm: "auto" },
-                      maxWidth: "100%",
-                    }}
-                  >
-                    {setupComplete ? "Update setup" : "Continue setup"}
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<MapRoundedIcon />}
-                    onClick={() => navigate("/driver/map")}
-                    sx={{
-                      textTransform: "none",
-                      fontWeight: 700,
-                      color: "#fff",
-                      borderColor: "rgba(255,255,255,0.28)",
-                      borderRadius: 2.5,
-                      px: { xs: 2, sm: 2.25 },
-                      py: 1.15,
-                      "&:hover": {
-                        borderColor: "rgba(255,255,255,0.5)",
-                        bgcolor: "rgba(255,255,255,0.06)",
-                      },
-                      width: { xs: "100%", sm: "auto" },
-                      maxWidth: "100%",
-                    }}
-                  >
-                    Live map
-                  </Button>
-                </Stack>
-              </Box>
-
-              <Box
-                sx={{
-                  minWidth: 0,
-                  maxWidth: "100%",
-                  p: { xs: 2, md: 2.75 },
-                  borderRadius: 4,
-                  bgcolor: "rgba(255,255,255,0.78)",
-                  border: "1px solid rgba(11,31,58,0.07)",
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                  gap: 2,
-                }}
-              >
-                <Box>
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    alignItems="baseline"
-                    spacing={1}
-                    sx={{ minWidth: 0 }}
-                  >
-                    <Typography
-                      sx={{
-                        fontFamily: HOME.fontDisplay,
-                        fontWeight: 800,
-                        fontSize: "1.05rem",
-                        minWidth: 0,
-                      }}
-                    >
-                      Setup progress
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontFamily: HOME.fontDisplay,
-                        fontWeight: 800,
-                        fontSize: "1.35rem",
-                        color: HOME.gold,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {progress}%
-                    </Typography>
-                  </Stack>
-                  <Typography sx={{ color: HOME.inkMuted, fontSize: "0.85rem", mt: 0.5 }}>
-                    {doneCount} of {steps.length} steps complete
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      mt: 2,
-                      height: 10,
-                      borderRadius: 999,
-                      bgcolor: "rgba(11,31,58,0.08)",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        width: `${progress}%`,
-                        height: "100%",
-                        borderRadius: 999,
-                        background: `linear-gradient(90deg, ${HOME.gold} 0%, ${HOME.goldMuted} 100%)`,
-                        transition: "width 0.45s ease",
-                      }}
-                    />
-                  </Box>
-                </Box>
-
                 <Box
                   sx={{
                     display: "flex",
                     alignItems: "center",
+                    justifyContent: "space-between",
                     gap: 1.25,
-                    p: 1.5,
-                    borderRadius: 2.5,
-                    minWidth: 0,
-                    maxWidth: "100%",
-                    bgcolor: online ? "rgba(241,90,34,0.08)" : "rgba(11,31,58,0.04)",
+                    flexWrap: "wrap",
+                    px: { xs: 1.75, sm: 2.25 },
+                    py: 1.25,
+                    borderBottom: "1px solid rgba(11,31,58,0.08)",
+                    bgcolor: "rgba(255,255,255,0.92)",
                   }}
                 >
-                  <Box
-                    sx={{
-                      width: 40,
-                      height: 40,
-                      flexShrink: 0,
-                      borderRadius: "12px",
-                      display: "grid",
-                      placeItems: "center",
-                      bgcolor: online ? HOME.gold : "rgba(11,31,58,0.08)",
-                      color: online ? "#fff" : HOME.inkSoft,
-                      position: "relative",
-                      "@keyframes loditPulse": {
-                        "0%, 100%": { boxShadow: "0 0 0 0 rgba(241,90,34,0.45)" },
-                        "50%": { boxShadow: "0 0 0 8px rgba(241,90,34,0)" },
-                      },
-                      animation: online ? "loditPulse 2s ease infinite" : "none",
-                    }}
-                  >
-                    <SensorsRoundedIcon fontSize="small" />
-                  </Box>
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: "0.9rem" }}>
-                      {geoError ? "GPS needs attention" : online ? "Live GPS" : "Waiting for GPS"}
-                    </Typography>
+                  <Box sx={{ minWidth: 0 }}>
                     <Typography
                       sx={{
-                        color: HOME.inkMuted,
-                        fontSize: "0.78rem",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
+                        fontFamily: HOME.fontDisplay,
+                        fontWeight: 800,
+                        fontSize: "1rem",
+                        color: HOME.navyDeep,
                       }}
                     >
-                      {geoError
-                        ? geoError
-                        : online
-                          ? `Synced ${lastSyncedAt ? lastSyncedAt.toLocaleTimeString() : "—"}${
-                              location?.accuracy
-                                ? ` · ±${Math.round(location.accuracy)}m`
-                                : ""
-                            }`
-                          : "Allow location so customers can find you"}
+                      Kenya operations map
+                    </Typography>
+                    <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
+                      {location
+                        ? `Your GPS: ${Number(location.latitude).toFixed(4)}, ${Number(location.longitude).toFixed(4)}`
+                        : "Focused on Kenya · live GPS syncs automatically"}
                     </Typography>
                   </Box>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <ButtonGroup size="small" variant="outlined" aria-label="Workspace map view">
+                      <Button
+                        type="button"
+                        startIcon={<MapRoundedIcon sx={{ fontSize: 15 }} />}
+                        onClick={() => setMapBase("osm")}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 700,
+                          fontSize: "0.76rem",
+                          px: 1.15,
+                          color: mapBase === "osm" ? "#fff" : HOME.navyDeep,
+                          bgcolor: mapBase === "osm" ? HOME.navyDeep : "#fff",
+                          borderColor: "rgba(11,31,58,0.16)",
+                          "&:hover": {
+                            bgcolor: mapBase === "osm" ? HOME.navyMid : "rgba(11,31,58,0.04)",
+                            borderColor: "rgba(11,31,58,0.16)",
+                          },
+                        }}
+                      >
+                        Map
+                      </Button>
+                      <Button
+                        type="button"
+                        startIcon={<SatelliteAltRoundedIcon sx={{ fontSize: 15 }} />}
+                        onClick={() => setMapBase("satellite")}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 700,
+                          fontSize: "0.76rem",
+                          px: 1.15,
+                          color: mapBase === "satellite" ? "#fff" : HOME.navyDeep,
+                          bgcolor: mapBase === "satellite" ? HOME.navyDeep : "#fff",
+                          borderColor: "rgba(11,31,58,0.16)",
+                          "&:hover": {
+                            bgcolor: mapBase === "satellite" ? HOME.navyMid : "rgba(11,31,58,0.04)",
+                            borderColor: "rgba(11,31,58,0.16)",
+                          },
+                        }}
+                      >
+                        Satellite
+                      </Button>
+                    </ButtonGroup>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<OpenInFullRoundedIcon sx={{ fontSize: 15 }} />}
+                      onClick={() => navigate("/driver/map")}
+                      sx={{
+                        textTransform: "none",
+                        fontWeight: 700,
+                        fontSize: "0.76rem",
+                        color: HOME.navyDeep,
+                        borderColor: "rgba(11,31,58,0.16)",
+                        borderRadius: 1.5,
+                        "&:hover": { borderColor: HOME.gold, bgcolor: "rgba(241,90,34,0.06)" },
+                      }}
+                    >
+                      Full map
+                    </Button>
+                  </Stack>
                 </Box>
 
-                {profileError ? (
-                  <Typography sx={{ color: "#c62828", fontSize: "0.85rem" }}>
-                    {profileError}
-                  </Typography>
-                ) : null}
+                <Box
+                  sx={{
+                    flex: 1,
+                    minHeight: { xs: 280, md: 370 },
+                    width: "100%",
+                    position: "relative",
+                    bgcolor: "#cfd8e3",
+                    "& .leaflet-container": {
+                      width: "100%",
+                      height: "100%",
+                      minHeight: { xs: "280px", md: "370px" },
+                    },
+                  }}
+                >
+                  <MapContainer
+                    key={`driver-home-map-${mapBase}`}
+                    center={KENYA_CENTER}
+                    zoom={KENYA_ZOOM}
+                    minZoom={3}
+                    maxZoom={19}
+                    scrollWheelZoom
+                    style={{ width: "100%", height: "100%" }}
+                  >
+                    <TileLayer
+                      url={activeTile.url}
+                      attribution={activeTile.attribution}
+                      maxZoom={19}
+                    />
+                    <WorkspaceMapFixSize />
+                    {activeJobs.map((job) => (
+                      <JobRouteLayer key={`home-active-${job.id}`} job={job} route={activeRoutes[job.id]} />
+                    ))}
+                    <FitJobRoute jobs={activeJobs} routes={activeRoutes} />
+                    {location?.latitude != null && location?.longitude != null ? (
+                      <LiveVehicleMarker
+                        latitude={Number(location.latitude)}
+                        longitude={Number(location.longitude)}
+                        kind={vehicleKind}
+                        heading={heading}
+                        popupHtml='<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">Live GPS active</div>'
+                      />
+                    ) : null}
+                  </MapContainer>
+                </Box>
               </Box>
+
+              {/* Right: Setup progress + Profile photo & License cards */}
+              <Stack spacing={{ xs: 2, md: 2.25 }} sx={{ minWidth: 0, maxWidth: "100%" }}>
+                <Box
+                  sx={{
+                    minWidth: 0,
+                    maxWidth: "100%",
+                    p: { xs: 2, md: 2.75 },
+                    borderRadius: 4,
+                    bgcolor: "rgba(255,255,255,0.78)",
+                    border: "1px solid rgba(11,31,58,0.07)",
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    gap: 2,
+                  }}
+                >
+                  <Box>
+                    <Stack
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="baseline"
+                      spacing={1}
+                      sx={{ minWidth: 0 }}
+                    >
+                      <Typography
+                        sx={{
+                          fontFamily: HOME.fontDisplay,
+                          fontWeight: 800,
+                          fontSize: "1.05rem",
+                          minWidth: 0,
+                        }}
+                      >
+                        Setup progress
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontFamily: HOME.fontDisplay,
+                          fontWeight: 800,
+                          fontSize: "1.35rem",
+                          color: HOME.gold,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {progress}%
+                      </Typography>
+                    </Stack>
+                    <Typography sx={{ color: HOME.inkMuted, fontSize: "0.85rem", mt: 0.5 }}>
+                      {doneCount} of {steps.length} steps complete
+                    </Typography>
+
+                    <Box
+                      sx={{
+                        mt: 2,
+                        height: 10,
+                        borderRadius: 999,
+                        bgcolor: "rgba(11,31,58,0.08)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          width: `${progress}%`,
+                          height: "100%",
+                          borderRadius: 999,
+                          background: `linear-gradient(90deg, ${HOME.gold} 0%, ${HOME.goldMuted} 100%)`,
+                          transition: "width 0.45s ease",
+                        }}
+                      />
+                    </Box>
+                  </Box>
+
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 1.25,
+                      p: 1.5,
+                      borderRadius: 2.5,
+                      minWidth: 0,
+                      maxWidth: "100%",
+                      bgcolor: online ? "rgba(241,90,34,0.08)" : "rgba(11,31,58,0.04)",
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        width: 40,
+                        height: 40,
+                        flexShrink: 0,
+                        borderRadius: "12px",
+                        display: "grid",
+                        placeItems: "center",
+                        bgcolor: online ? HOME.gold : "rgba(11,31,58,0.08)",
+                        color: online ? "#fff" : HOME.inkSoft,
+                        position: "relative",
+                        "@keyframes loditPulse": {
+                          "0%, 100%": { boxShadow: "0 0 0 0 rgba(241,90,34,0.45)" },
+                          "50%": { boxShadow: "0 0 0 8px rgba(241,90,34,0)" },
+                        },
+                        animation: online ? "loditPulse 2s ease infinite" : "none",
+                      }}
+                    >
+                      <SensorsRoundedIcon fontSize="small" />
+                    </Box>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography sx={{ fontWeight: 700, fontSize: "0.9rem" }}>
+                        {geoError ? "GPS needs attention" : online ? "Live GPS" : "Waiting for GPS"}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          color: HOME.inkMuted,
+                          fontSize: "0.78rem",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {geoError
+                          ? geoError
+                          : online
+                            ? `Synced ${lastSyncedAt ? lastSyncedAt.toLocaleTimeString() : "—"}${
+                                location?.accuracy
+                                  ? ` · ±${Math.round(location.accuracy)}m`
+                                  : ""
+                              }`
+                            : "Allow location so customers can find you"}
+                      </Typography>
+                    </Box>
+                  </Box>
+
+                  {profileError ? (
+                    <Typography sx={{ color: "#c62828", fontSize: "0.85rem" }}>
+                      {profileError}
+                    </Typography>
+                  ) : null}
+                </Box>
+
+                {/* Photo & License cards placed alongside the progress card */}
+                <Box
+                  sx={{
+                    width: "100%",
+                    minWidth: 0,
+                    display: "grid",
+                    gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+                    gap: { xs: 1.5, md: 2 },
+                  }}
+                >
+                  {sideSteps.map((step) => {
+                    const stepIndex = steps.findIndex((s) => s.key === step.key);
+                    return (
+                      <Box key={step.key} sx={{ minWidth: 0, height: "100%" }}>
+                        <SetupStep
+                          index={stepIndex}
+                          done={step.done}
+                          active={!step.done && stepIndex === activeIndex}
+                          title={step.title}
+                          detail={step.detail}
+                          icon={step.icon}
+                          onClick={() =>
+                            navigate(`/driver/setup?step=${step.n}`, {
+                              state: { from: "home", step: step.n },
+                            })
+                          }
+                        />
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </Stack>
             </Box>
 
             <Box>
@@ -785,35 +931,42 @@ export default function DriverHome() {
                   gridTemplateColumns: {
                     xs: "minmax(0, 1fr)",
                     sm: "repeat(2, minmax(0, 1fr))",
-                    md: "repeat(3, minmax(0, 1fr))",
-                    xl: "repeat(4, minmax(0, 1fr))",
+                    md: "repeat(6, minmax(0, 1fr))",
                   },
                   gap: { xs: 1.5, md: 2 },
                 }}
               >
-                {steps.map((step, index) => (
-                  <Box
-                    key={step.key}
-                    sx={{
-                      minWidth: 0,
-                      height: "100%",
-                    }}
-                  >
-                    <SetupStep
-                      index={index}
-                      done={step.done}
-                      active={!step.done && index === activeIndex}
-                      title={step.title}
-                      detail={step.detail}
-                      icon={step.icon}
-                      onClick={() =>
-                        navigate(`/driver/setup?step=${step.n}`, {
-                          state: { from: "home", step: step.n },
-                        })
-                      }
-                    />
-                  </Box>
-                ))}
+                {bottomSteps.map((step, idx) => {
+                  const stepIndex = steps.findIndex((s) => s.key === step.key);
+                  const isBottomPair = step.key === "image" || step.key === "documents";
+                  return (
+                    <Box
+                      key={step.key}
+                      sx={{
+                        minWidth: 0,
+                        height: "100%",
+                        gridColumn: {
+                          sm: idx === 2 ? "span 2" : "span 1",
+                          md: isBottomPair ? "span 3" : "span 2",
+                        },
+                      }}
+                    >
+                      <SetupStep
+                        index={stepIndex}
+                        done={step.done}
+                        active={!step.done && stepIndex === activeIndex}
+                        title={step.title}
+                        detail={step.detail}
+                        icon={step.icon}
+                        onClick={() =>
+                          navigate(`/driver/setup?step=${step.n}`, {
+                            state: { from: "home", step: step.n },
+                          })
+                        }
+                      />
+                    </Box>
+                  );
+                })}
               </Box>
             </Box>
           </>

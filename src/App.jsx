@@ -20,9 +20,12 @@ const Team = lazy(() => import("./pages/Team"));
 const MarketplaceLogin = lazy(() => import("./pages/MarketplaceLogin"));
 const CustomerMap = lazy(() => import("./pages/CustomerMap"));
 const CustomerBook = lazy(() => import("./pages/CustomerBook"));
+const CustomerDeliveries = lazy(() => import("./pages/CustomerDeliveries"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const DriverHome = lazy(() => import("./pages/DriverHome"));
 const DriverSetup = lazy(() => import("./pages/DriverSetup"));
 const DriverMap = lazy(() => import("./pages/DriverMap"));
+const DriverJobs = lazy(() => import("./pages/DriverJobs"));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -92,9 +95,12 @@ function AppLayout() {
             <Route path="/login" element={<MarketplaceLogin />} />
             <Route path="/customer/map" element={<CustomerMap />} />
             <Route path="/customer/book" element={<CustomerBook />} />
+            <Route path="/customer/deliveries" element={<CustomerDeliveries />} />
+            <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/driver" element={<DriverHome />} />
             <Route path="/driver/setup" element={<DriverSetup />} />
             <Route path="/driver/map" element={<DriverMap />} />
+            <Route path="/driver/jobs" element={<DriverJobs />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

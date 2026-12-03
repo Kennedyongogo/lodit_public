@@ -624,20 +624,16 @@ export default function PublicHeader() {
                 sx={{
                   display: { xs: "flex", md: "none" },
                   marginLeft: "auto",
-                  color: mobileMenuOpen ? BRAND.navy : navLinkColor,
+                  color: "#ffffff",
                   transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
                   borderRadius: "12px",
                   backgroundColor: mobileMenuOpen
-                    ? scrolled || location.pathname !== "/"
-                      ? "rgba(12, 35, 64, 0.08)"
-                      : "rgba(12, 35, 64, 0.12)"
+                    ? "rgba(255, 255, 255, 0.16)"
                     : "transparent",
                   "&:focus": {
                     outline: "none",
                     backgroundColor: mobileMenuOpen
-                      ? scrolled || location.pathname !== "/"
-                        ? "rgba(12, 35, 64, 0.08)"
-                        : "rgba(12, 35, 64, 0.12)"
+                      ? "rgba(255, 255, 255, 0.16)"
                       : "transparent",
                   },
                   "&:focus-visible": {
@@ -645,25 +641,16 @@ export default function PublicHeader() {
                     boxShadow: "none",
                   },
                   "&:hover": {
-                    backgroundColor: mobileMenuOpen
-                      ? scrolled || location.pathname !== "/"
-                        ? "rgba(12, 35, 64, 0.12)"
-                        : "rgba(12, 35, 64, 0.18)"
-                      : scrolled || location.pathname !== "/"
-                        ? "rgba(12, 35, 64, 0.06)"
-                        : "rgba(255, 255, 255, 0.15)",
+                    backgroundColor: "rgba(255, 255, 255, 0.18)",
                     transform: mobileMenuOpen
                       ? "scale(1.05)"
                       : "rotate(90deg) scale(1.1)",
-                    boxShadow:
-                      scrolled || location.pathname !== "/"
-                        ? "0 8px 25px rgba(12, 35, 64, 0.12)"
-                        : "0 8px 25px rgba(255, 255, 255, 0.2)",
+                    boxShadow: "0 8px 25px rgba(255, 255, 255, 0.2)",
                   },
                 }}
                 onClick={() => setMobileMenuOpen(true)}
               >
-                <MenuIcon sx={{ fontSize: "1.8rem" }} />
+                <MenuIcon sx={{ fontSize: "1.8rem", color: "#ffffff" }} />
               </IconButton>
             </Fade>
           </Box>

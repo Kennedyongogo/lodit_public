@@ -1,0 +1,503 @@
+import React, { useEffect, useState } from "react";
+import { Marker, Polyline, Popup } from "react-leaflet";
+import L from "leaflet";
+import DeliveryActions from "../driver/DeliveryActions";
+import {
+  Box,
+  Chip,
+  Paper,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@mui/material";
+import TurnRightRoundedIcon from "@mui/icons-material/TurnRightRounded";
+
+// Colours shared by driver and customer maps.
+export const TO_PICKUP_COLOR = "#1B5EA8"; // driver -> pickup (dashed)
+export const TRIP_COLOR = "#F15A22"; // pickup -> drop-off (solid)
+export const DROPOFF_COLOR = "#2E7D32";
+
+export const pickupPinIcon = L.divIcon({
+  className: "lodit-pickup-marker",
+  html: `<div style="width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${TRIP_COLOR};border:3px solid #fff;box-shadow:0 6px 14px rgba(8,22,43,.35);"></div>`,
+  iconSize: [28, 28],
+  iconAnchor: [10, 28],
+  popupAnchor: [4, -30],
+});
+
+export const dropoffPinIcon = L.divIcon({
+  className: "lodit-dropoff-marker",
+  html: `<div style="width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${DROPOFF_COLOR};border:3px solid #fff;box-shadow:0 6px 14px rgba(8,22,43,.35);"></div>`,
+  iconSize: [28, 28],
+  iconAnchor: [10, 28],
+  popupAnchor: [4, -30],
+});
+
+function toCoord(lat, lng) {
+  const a = Number(lat);
+  const b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null;
+}
+
+function fmtKm(value) {
+  return value == null ? "—" : `${Number(value).toFixed(1)} km`;
+}
+
+function fmtMin(value) {
+  return value == null ? "" : ` · ~${Math.max(1, Math.round(Number(value)))} min`;
+}
+
+/**
+ * Fetches the driver's route for each job (driver -> pickup -> drop-off).
+ * `from` is the driver's current position; the route refreshes when they move
+ * about 100 m and on a 30 s timer.
+ */
+export function useOfferRoutes(jobs, from) {
+  const [routes, setRoutes] = useState({});
+  const jobKey = jobs.map((job) => job.id).join(",");
+  const fromLat = from?.latitude != null ? Number(from.latitude).toFixed(3) : "none";
+  const fromLng = from?.longitude != null ? Number(from.longitude).toFixed(3) : "none";
+
+  useEffect(() => {
+    if (!jobKey) {
+      setRoutes({});
+      return undefined;
+    }
+    let cancelled = false;
+    const token = localStorage.getItem("token");
+    const query =
+      from?.latitude != null && from?.longitude != null
+        ? `?lat=${from.latitude}&lng=${from.longitude}`
+        : "";
+
+    const load = async () => {
+      const results = await Promise.all(
+        jobKey.split(",").map(async (id) => {
+          try {
+            const res = await fetch(`/api/jobs/offers/${id}/route${query}`, {
+              headers: {
+                Accept: "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+            });
+            if (!res.ok) return [id, null];
+            const body = await res.json();
+            return [id, body.data || null];
+          } catch {
+            return [id, null];
+          }
+        })
+      );
+      if (!cancelled) setRoutes(Object.fromEntries(results));
+    };
+
+    load();
+    const timer = setInterval(load, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobKey, fromLat, fromLng]);
+
+  return routes;
+}
+
+function PinPopupContent({ badge, accent, address, note }) {
+  return (
+    <Box sx={{ minWidth: 185, maxWidth: 240 }}>
+      <Box
+        sx={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 0.6,
+          px: 1,
+          py: 0.25,
+          borderRadius: 999,
+          bgcolor: `${accent}1A`,
+          color: accent,
+          fontSize: "0.68rem",
+          fontWeight: 800,
+          letterSpacing: "0.02em",
+          textTransform: "uppercase",
+          mb: 0.75,
+        }}
+      >
+        <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: accent }} />
+        {badge}
+      </Box>
+      <Typography sx={{ fontSize: "0.82rem", fontWeight: 600, color: "#0B1F3A", lineHeight: 1.35 }}>
+        {address}
+      </Typography>
+      {note ? (
+        <Typography sx={{ fontSize: "0.74rem", color: "#5A6B82", mt: 0.5 }}>{note}</Typography>
+      ) : null}
+    </Box>
+  );
+}
+
+/**
+ * Renders a job on a Leaflet map: route lines, pickup pin and drop-off pin.
+ * Must be used inside a MapContainer.
+ */
+export function JobRouteLayer({ job, route }) {
+  const pickup = toCoord(job.pickup_latitude, job.pickup_longitude);
+  const dropoff = toCoord(job.delivery_latitude, job.delivery_longitude);
+  const isAccepted = job.status === "accepted";
+
+  return (
+    <>
+      {route?.to_pickup?.length > 1 ? (
+        <Polyline
+          positions={route.to_pickup}
+          pathOptions={{
+            color: TO_PICKUP_COLOR,
+            weight: 5,
+            opacity: 0.85,
+            dashArray: "2 8",
+            lineCap: "round",
+          }}
+        />
+      ) : null}
+      {route?.pickup_to_dropoff?.length > 1 ? (
+        <Polyline
+          positions={route.pickup_to_dropoff}
+          pathOptions={{ color: TRIP_COLOR, weight: 6, opacity: 0.9, lineCap: "round" }}
+        />
+      ) : null}
+
+      {pickup ? (
+        <Marker position={pickup} icon={pickupPinIcon}>
+          <Popup>
+            <PinPopupContent
+              badge={isAccepted ? "Pickup · Your job" : "Pickup · Open offer"}
+              accent={TRIP_COLOR}
+              address={job.pickup_address_text || "Pickup location"}
+              note={isAccepted ? "Directions are in your workspace panel." : null}
+            />
+          </Popup>
+        </Marker>
+      ) : null}
+
+      {dropoff ? (
+        <Marker position={dropoff} icon={dropoffPinIcon}>
+          <Popup>
+            <PinPopupContent
+              badge="Drop-off"
+              accent={DROPOFF_COLOR}
+              address={job.delivery_address_text || "Drop-off location"}
+            />
+          </Popup>
+        </Marker>
+      ) : null}
+    </>
+  );
+}
+
+/** In-app turn-by-turn list for the selected leg (pickup or drop-off). */
+function DirectionsPanel({ route }) {
+  const legs = [
+    {
+      key: "to_pickup",
+      label: "To pickup",
+      steps: route?.to_pickup_steps || [],
+      km: route?.to_pickup_km,
+      minutes: route?.to_pickup_minutes,
+    },
+    {
+      key: "trip",
+      label: "To drop-off",
+      steps: route?.pickup_to_dropoff_steps || [],
+      km: route?.pickup_to_dropoff_km,
+      minutes: route?.pickup_to_dropoff_minutes,
+    },
+  ].filter((leg) => leg.steps.length > 0);
+
+  // Pickup leg first (until the driver has reached pickup), unless the user picks the trip leg.
+  const [selected, setSelected] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+
+  if (!legs.length) {
+    return (
+      <Typography sx={{ fontSize: "0.75rem", color: "#5A6B82", mt: 1 }}>
+        Turn-by-turn directions are unavailable right now.
+      </Typography>
+    );
+  }
+
+  const current = legs.find((leg) => leg.key === selected) || legs[0];
+  // `legs[0]` is the pickup leg whenever it exists, so directions start at pickup.
+  const next = current.steps[0];
+
+  return (
+    <Box sx={{ mt: 1.25 }}>
+      {legs.length > 1 ? (
+        <ToggleButtonGroup
+          exclusive
+          fullWidth
+          size="small"
+          value={current.key}
+          onChange={(_, value) => value && setSelected(value)}
+          sx={{
+            mb: 1,
+            "& .MuiToggleButton-root": {
+              textTransform: "none",
+              fontWeight: 700,
+              fontSize: "0.74rem",
+              py: 0.5,
+              borderColor: "rgba(11,31,58,0.12)",
+            },
+            "& .Mui-selected": { bgcolor: "#0B1F3A !important", color: "#fff !important" },
+          }}
+        >
+          {legs.map((leg) => (
+            <ToggleButton key={leg.key} value={leg.key}>
+              {leg.label}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      ) : null}
+
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+          p: 1,
+          borderRadius: 2,
+          bgcolor: "#0B1F3A",
+          color: "#fff",
+        }}
+      >
+        <TurnRightRoundedIcon sx={{ fontSize: 26, flexShrink: 0 }} />
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography sx={{ fontSize: "0.82rem", fontWeight: 700, lineHeight: 1.3 }}>
+            {next.text}
+          </Typography>
+          <Typography sx={{ fontSize: "0.7rem", opacity: 0.75 }}>
+            {next.km} km
+          </Typography>
+        </Box>
+      </Box>
+
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 0.9 }}>
+        <Typography sx={{ fontSize: "0.74rem", color: "#4A5A70" }}>
+          {fmtKm(current.km)}
+          {fmtMin(current.minutes)}
+        </Typography>
+        <Typography
+          component="button"
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          sx={{
+            border: 0,
+            background: "none",
+            p: 0,
+            cursor: "pointer",
+            fontSize: "0.74rem",
+            fontWeight: 700,
+            color: "#B84316",
+          }}
+        >
+          {showAll ? "Hide steps" : `All steps (${current.steps.length})`}
+        </Typography>
+      </Stack>
+
+      {showAll ? (
+        <Box
+          component="ol"
+          sx={{
+            m: 0,
+            mt: 0.75,
+            pl: 2.5,
+            maxHeight: 200,
+            overflowY: "auto",
+            fontSize: "0.76rem",
+            color: "#0B1F3A",
+            "& li": { mb: 0.6, lineHeight: 1.35 },
+          }}
+        >
+          {current.steps.map((step, index) => (
+            <li key={`${current.key}-${index}`}>
+              {step.text}
+              <Box component="span" sx={{ color: "#5A6B82" }}>
+                {" "}
+                · {step.km} km
+              </Box>
+            </li>
+          ))}
+        </Box>
+      ) : null}
+    </Box>
+  );
+}
+
+/** Card with distances, ETA, in-app directions and delivery actions for one job. */
+export function JobRouteSummary({ job, route, showNavigate = true, title = "Your job", onJobChanged }) {
+  return (
+    <Paper
+      elevation={0}
+      sx={{
+        p: 1.5,
+        borderRadius: 3,
+        border: "1px solid rgba(11,31,58,0.1)",
+        bgcolor: "rgba(255,255,255,0.98)",
+        backdropFilter: "blur(8px)",
+        boxShadow: "0 14px 32px rgba(8,22,43,0.16)",
+      }}
+    >
+      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mb: 1 }}>
+        <Typography sx={{ fontWeight: 800, fontSize: "0.94rem", color: "#0B1F3A", letterSpacing: "-0.01em" }}>
+          {title}
+        </Typography>
+        <Chip
+          size="small"
+          label="Active"
+          sx={{
+            height: 22,
+            fontSize: "0.7rem",
+            fontWeight: 700,
+            bgcolor: "rgba(46,125,50,0.12)",
+            color: DROPOFF_COLOR,
+          }}
+        />
+      </Stack>
+
+      {/* Route stops */}
+      <Stack spacing={0.75}>
+        <Stack direction="row" spacing={1} alignItems="flex-start">
+          <Box
+            sx={{
+              mt: "5px",
+              width: 9,
+              height: 9,
+              borderRadius: "50%",
+              bgcolor: TRIP_COLOR,
+              flexShrink: 0,
+              boxShadow: `0 0 0 3px ${TRIP_COLOR}26`,
+            }}
+          />
+          <Typography
+            sx={{
+              fontSize: "0.78rem",
+              color: "#0B1F3A",
+              fontWeight: 600,
+              lineHeight: 1.3,
+              display: "-webkit-box",
+              WebkitLineClamp: 1,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+            title={job.pickup_address_text || "Pickup"}
+          >
+            {job.pickup_address_text || "Pickup"}
+          </Typography>
+        </Stack>
+        <Stack direction="row" spacing={1} alignItems="flex-start">
+          <Box
+            sx={{
+              mt: "5px",
+              width: 9,
+              height: 9,
+              borderRadius: "50%",
+              bgcolor: DROPOFF_COLOR,
+              flexShrink: 0,
+              boxShadow: `0 0 0 3px ${DROPOFF_COLOR}26`,
+            }}
+          />
+          <Typography
+            sx={{
+              fontSize: "0.78rem",
+              color: "#4A5A70",
+              fontWeight: 500,
+              lineHeight: 1.3,
+              display: "-webkit-box",
+              WebkitLineClamp: 1,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+            title={job.delivery_address_text || "Drop-off"}
+          >
+            {job.delivery_address_text || "Drop-off"}
+          </Typography>
+        </Stack>
+      </Stack>
+
+      {/* Distance & ETA pills */}
+      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mt: 1.25 }}>
+        <Box
+          sx={{
+            px: 1.1,
+            py: 0.75,
+            borderRadius: 2,
+            bgcolor: "#F4F7FB",
+            border: "1px solid rgba(11,31,58,0.06)",
+          }}
+        >
+          <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#5A6B82", textTransform: "uppercase" }}>
+            To pickup
+          </Typography>
+          <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
+            {route?.to_pickup ? `${fmtKm(route.to_pickup_km)}${fmtMin(route.to_pickup_minutes)}` : "Waiting GPS"}
+          </Typography>
+        </Box>
+        <Box
+          sx={{
+            px: 1.1,
+            py: 0.75,
+            borderRadius: 2,
+            bgcolor: "#FFF6F2",
+            border: "1px solid rgba(241,90,34,0.14)",
+          }}
+        >
+          <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#B84316", textTransform: "uppercase" }}>
+            Trip
+          </Typography>
+          <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
+            {fmtKm(route?.pickup_to_dropoff_km)}
+            {fmtMin(route?.pickup_to_dropoff_minutes)}
+          </Typography>
+        </Box>
+      </Box>
+
+      {showNavigate ? <DirectionsPanel route={route} /> : null}
+
+      {job?.delivery_id ? (
+        <Box sx={{ mt: 1.25, pt: 1.25, borderTop: "1px solid rgba(11,31,58,0.08)" }}>
+          <DeliveryActions job={job} onChanged={onJobChanged} />
+        </Box>
+      ) : null}
+    </Paper>
+  );
+}
+
+export function JobRouteSummaries({ jobs, routes, showNavigate = true, onJobChanged }) {
+  if (!jobs.length) return null;
+  return (
+    <Box
+      sx={{
+        position: "absolute",
+        top: 12,
+        right: 12,
+        zIndex: 500,
+        width: 332,
+        maxWidth: "calc(100% - 24px)",
+        maxHeight: "calc(100% - 24px)",
+        overflowY: "auto",
+      }}
+    >
+      <Stack spacing={1}>
+        {jobs.map((job) => (
+          <JobRouteSummary
+            key={job.id}
+            job={job}
+            route={routes[job.id]}
+            showNavigate={showNavigate}
+            onJobChanged={onJobChanged}
+          />
+        ))}
+      </Stack>
+    </Box>
+  );
+}

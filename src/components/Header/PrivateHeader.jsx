@@ -23,10 +23,13 @@ import {
   LocalShippingRounded,
   LogoutRounded,
   Menu as MenuIcon,
+  ReceiptLongRounded,
   RequestQuoteRounded,
 } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogoMark from "../common/BrandLogoMark";
+import DispatchBell from "../driver/DispatchBell";
+import { disconnectRealtime } from "../../hooks/realtimeSocket";
 import { BRAND as BRAND_SHARED } from "../../brand";
 
 const BRAND = {
@@ -95,6 +98,11 @@ export default function PrivateHeader() {
           icon: <LocalShippingRounded />,
           route: "/customer/map",
         },
+        {
+          label: "My deliveries",
+          icon: <ReceiptLongRounded />,
+          route: "/customer/deliveries",
+        },
       ];
     }
     if (isDriver) {
@@ -120,6 +128,7 @@ export default function PrivateHeader() {
   const avatarInitials = initialsFromName(displayName);
 
   const handleLogout = () => {
+    disconnectRealtime();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setAuthUser(null);
@@ -275,6 +284,7 @@ export default function PrivateHeader() {
               gap: 0.75,
             }}
           >
+            {isDriver ? <DispatchBell /> : null}
             {profileTrigger}
             <IconButton
               onClick={() => setMobileOpen(true)}

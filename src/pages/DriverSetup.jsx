@@ -316,9 +316,13 @@ const STEP_HELP = {
   5: {
     en: {
       title: "Cost calculation",
-      required: [],
+      required: [
+        { label: "Your rate per km (KES)", detail: "Base price per km you charge — required to match and quote jobs" },
+      ],
       optional: [
-        { label: "Fuel consumption (km / L)", detail: "Average km per litre" },
+        { label: "Loading fee (KES)", detail: "Fixed charge for loading goods at pickup" },
+        { label: "Offloading fee (KES)", detail: "Fixed charge for offloading goods at drop-off" },
+        { label: "Fuel consumption (km / L)", detail: "Average km per litre (used for fuel-linked adjustments)" },
         { label: "Driver cost / trip (KES)", detail: "Driver pay per trip" },
         { label: "Maintenance / km (KES)", detail: "Maintenance cost per km" },
         { label: "Tyre cost / km (KES)", detail: "Tyre wear per km" },
@@ -329,9 +333,13 @@ const STEP_HELP = {
     },
     sw: {
       title: "Hesabu ya gharama",
-      required: [],
+      required: [
+        { label: "Bei yako kwa km (KES)", detail: "Bei ya msingi kwa kila km unayotoza — inahitajika kupata na kutoa bei za kazi" },
+      ],
       optional: [
-        { label: "Matumizi ya mafuta (km / L)", detail: "Wastani wa km kwa lita" },
+        { label: "Ada ya kupakia (KES)", detail: "Gharama ya kupakia mizigo mahali pa kuchukulia" },
+        { label: "Ada ya kupakua (KES)", detail: "Gharama ya kupakua mizigo mahali pa kupelekea" },
+        { label: "Matumizi ya mafuta (km / L)", detail: "Wastani wa km kwa lita (hutumika kurekebisha bei ya mafuta)" },
         { label: "Gharama ya dereva / safari (KES)", detail: "Malipo ya dereva kwa safari" },
         { label: "Matengenezo / km (KES)", detail: "Gharama ya matengenezo kwa km" },
         { label: "Gharama ya matairi / km (KES)", detail: "Uchakavu wa matairi kwa km" },
@@ -861,7 +869,7 @@ export default function DriverSetup() {
           existingProfile?.license_number &&
             existingAvatar &&
             existingVehicle &&
-            existingCost &&
+            existingCost?.rate_per_km != null &&
             existingImage &&
             existingDocs.length > 0
         );
@@ -1269,6 +1277,17 @@ export default function DriverSetup() {
       setStep(4);
       return;
     }
+    const rate = toNullableNumber(cost.rate_per_km);
+    if (rate == null || rate <= 0) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Rate per km needed",
+        text: "Enter your rate per km (KES) before saving. Loading and offloading fees are optional.",
+        confirmButtonColor: HOME.gold,
+      });
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await fetch(`/api/vehicles/${vehicleId}/cost-profile`, {
@@ -1999,12 +2018,23 @@ export default function DriverSetup() {
 
               <SummarySection
                 title="Cost calculation"
-                statusLabel="Step 5 complete"
+                statusLabel={
+                  toNullableNumber(cost.rate_per_km) != null ? "Step 5 complete" : "Step 5 incomplete"
+                }
                 onEdit={() => openStep(5)}
               >
-                <SummaryItem label="Rate per km (KES)" value={cost.rate_per_km} />
-                <SummaryItem label="Loading fee (KES)" value={cost.loading_fee} />
-                <SummaryItem label="Offloading fee (KES)" value={cost.offloading_fee} />
+                <SummaryItem
+                  label="Rate per km (KES)"
+                  value={cost.rate_per_km || "Not set (required)"}
+                />
+                <SummaryItem
+                  label="Loading fee (KES)"
+                  value={cost.loading_fee || "Not set (optional)"}
+                />
+                <SummaryItem
+                  label="Offloading fee (KES)"
+                  value={cost.offloading_fee || "Not set (optional)"}
+                />
                 <SummaryItem
                   label="Fuel consumption (km / L)"
                   value={cost.fuel_consumption_km_per_liter}

@@ -1,0 +1,1049 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  MenuItem,
+  Rating,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
+import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
+import TripOriginRoundedIcon from "@mui/icons-material/TripOriginRounded";
+import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
+import { HOME } from "../components/Home/homeShared";
+import { DELIVERY_STATUS_LABEL } from "../components/driver/DeliveryActions";
+
+const DISPUTE_KINDS = [
+  { value: "damage", label: "Damaged goods" },
+  { value: "loss", label: "Lost goods" },
+  { value: "late", label: "Late delivery" },
+  { value: "delivery_issue", label: "Delivery problem" },
+  { value: "other", label: "Something else" },
+];
+
+const BOOKING_LABEL = {
+  pending_payment: "Awaiting payment",
+  confirmed: "Confirmed",
+  in_transit: "In transit",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+const STATUS_TONE = {
+  pending_payment: "#b26a00",
+  confirmed: "#1565c0",
+  in_transit: "#1565c0",
+  completed: "#2e7d32",
+  cancelled: "#c62828",
+};
+
+function authHeaders() {
+  const token = localStorage.getItem("token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      Accept: "application/json",
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...authHeaders(),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.success === false) {
+    throw new Error(json.message || "Something went wrong. Please try again.");
+  }
+  return json.data;
+}
+
+const money = (value, currency = "KES") => `${currency} ${Number(value || 0).toLocaleString()}`;
+
+function Chipped({ label, color }) {
+  return (
+    <Chip
+      size="small"
+      label={label}
+      sx={{
+        fontWeight: 700,
+        fontSize: "0.75rem",
+        height: 26,
+        borderRadius: "999px",
+        bgcolor: `${color}14`,
+        color,
+        border: `1px solid ${color}33`,
+      }}
+    />
+  );
+}
+
+function PayDialog({ booking, onClose, onChanged }) {
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [started, setStarted] = useState(null); // { payment_id, mode, amount }
+
+  const start = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      const data = await api(`/api/bookings/${booking.id}/pay`, { method: "POST", body: { phone } });
+      if (data.mode !== "live" && data.payment_id) {
+        await api(`/api/payments/${data.payment_id}/simulate-confirm`, { method: "POST" });
+        onChanged();
+        onClose();
+        return;
+      }
+      setStarted(data);
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmSimulated = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      await api(`/api/payments/${started.payment_id}/simulate-confirm`, { method: "POST" });
+      onChanged();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontWeight: 800, color: HOME.navyDeep }}>Pay with M-Pesa</DialogTitle>
+      <DialogContent>
+        <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+          {error ? <Alert severity="error">{error}</Alert> : null}
+          {!started ? (
+            <>
+              <Typography sx={{ fontSize: "0.9rem", color: HOME.inkMuted }}>
+                Amount due: <strong>{money(booking.total_amount)}</strong> (VAT included)
+              </Typography>
+              <TextField
+                label="M-Pesa phone number"
+                placeholder="07XX XXX XXX"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                fullWidth
+                disabled={busy}
+                inputProps={{ inputMode: "tel" }}
+              />
+            </>
+          ) : started.mode === "live" ? (
+            <Alert severity="info">Check your phone and enter your M-Pesa PIN to complete payment.</Alert>
+          ) : (
+            <>
+              <Alert severity="info">
+                Test mode: no real money moves. Confirm to simulate a successful M-Pesa payment.
+              </Alert>
+            </>
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} disabled={busy} sx={{ textTransform: "none" }}>
+          Close
+        </Button>
+        {!started ? (
+          <Button
+            variant="contained"
+            onClick={start}
+            disabled={busy || !phone.trim()}
+            sx={{ textTransform: "none", fontWeight: 800, bgcolor: HOME.navyDeep }}
+          >
+            {busy ? "Sending…" : "Send M-Pesa prompt"}
+          </Button>
+        ) : started.mode !== "live" ? (
+          <Button
+            variant="contained"
+            onClick={confirmSimulated}
+            disabled={busy}
+            sx={{ textTransform: "none", fontWeight: 800, bgcolor: HOME.green }}
+          >
+            {busy ? "Confirming…" : "Confirm simulated payment"}
+          </Button>
+        ) : null}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function RateDialog({ booking, onClose, onChanged }) {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      await api("/api/reviews", { method: "POST", body: { booking_id: booking.id, rating, comment } });
+      onChanged();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontWeight: 800, color: HOME.navyDeep }}>Rate your driver</DialogTitle>
+      <DialogContent>
+        <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+          {error ? <Alert severity="error">{error}</Alert> : null}
+          <Rating value={rating} onChange={(_, value) => setRating(value || 1)} size="large" />
+          <TextField
+            label="Comment (optional)"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            multiline
+            minRows={2}
+            fullWidth
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} disabled={busy} sx={{ textTransform: "none" }}>
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          onClick={submit}
+          disabled={busy}
+          sx={{ textTransform: "none", fontWeight: 800, bgcolor: HOME.navyDeep }}
+        >
+          {busy ? "Sending…" : "Submit rating"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function DisputeDialog({ booking, onClose, onChanged }) {
+  const [kind, setKind] = useState("damage");
+  const [description, setDescription] = useState("");
+  const [claimed, setClaimed] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const insured = Boolean(booking.insurance_selected);
+
+  const submit = async () => {
+    setError("");
+    if (description.trim().length < 10) {
+      setError("Describe what happened (at least 10 characters).");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api("/api/disputes", {
+        method: "POST",
+        body: {
+          booking_id: booking.id,
+          kind,
+          description: description.trim(),
+          claimed_amount: claimed ? Number(claimed) : null,
+        },
+      });
+      onChanged();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle sx={{ fontWeight: 800, color: HOME.navyDeep }}>Report a problem</DialogTitle>
+      <DialogContent>
+        <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+          {error ? <Alert severity="error">{error}</Alert> : null}
+          <TextField select label="What happened" value={kind} onChange={(e) => setKind(e.target.value)} fullWidth>
+            {DISPUTE_KINDS.map((item) => (
+              <MenuItem key={item.value} value={item.value}>
+                {item.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            label="Describe the problem"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            multiline
+            minRows={3}
+            fullWidth
+          />
+          <TextField
+            label="Amount claimed (KES, optional)"
+            value={claimed}
+            onChange={(e) => setClaimed(e.target.value.replace(/[^\d.]/g, ""))}
+            fullWidth
+            inputProps={{ inputMode: "decimal" }}
+          />
+          {insured ? (
+            <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+              This booking has cargo insurance. Damage and loss claims are paid up to the insured value after review.
+            </Typography>
+          ) : null}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} disabled={busy} sx={{ textTransform: "none" }}>
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          color="error"
+          onClick={submit}
+          disabled={busy}
+          sx={{ textTransform: "none", fontWeight: 800 }}
+        >
+          {busy ? "Sending…" : "Submit report"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute }) {
+  const transport = booking.quote?.transport_request;
+  const payments = booking.payments || [];
+  const paid = payments.some((p) => p.status === "paid");
+  const pending = payments.some((p) => p.status === "pending");
+  const delivery = booking.deliveries?.[0];
+  const hasReview = (booking.reviews || []).length > 0;
+  const disputes = booking.disputes || [];
+  const bookingInvoices = invoices.filter((inv) => inv.booking_id === booking.id);
+  const statusColor = STATUS_TONE[booking.status] || HOME.navyDeep;
+
+  return (
+    <Card
+      sx={{
+        width: "100%",
+        borderRadius: 3.5,
+        bgcolor: "#fff",
+        border: "1px solid rgba(11, 31, 58, 0.09)",
+        boxShadow: "0 10px 30px -12px rgba(11, 31, 58, 0.12)",
+        overflow: "hidden",
+        position: "relative",
+        transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease",
+        "&:hover": {
+          transform: "translateY(-2px)",
+          boxShadow: "0 18px 40px -14px rgba(11, 31, 58, 0.18)",
+          borderColor: "rgba(241, 90, 34, 0.28)",
+        },
+        "&::before": {
+          content: '""',
+          position: "absolute",
+          top: 0,
+          left: 0,
+          bottom: 0,
+          width: 4,
+          bgcolor: statusColor,
+        },
+      }}
+    >
+      <Box sx={{ p: { xs: 2, sm: 2.5, md: 3 }, pl: { xs: 2.5, sm: 3, md: 3.5 } }}>
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          justifyContent="space-between"
+          alignItems={{ xs: "stretch", md: "flex-start" }}
+          spacing={2}
+        >
+          {/* Route timeline */}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Stack spacing={1.25}>
+              <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                <Box
+                  sx={{
+                    mt: 0.3,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <TripOriginRoundedIcon sx={{ fontSize: 16, color: HOME.navy }} />
+                  <Box
+                    sx={{
+                      width: 2,
+                      height: 18,
+                      my: 0.35,
+                      borderRadius: 99,
+                      background: `linear-gradient(180deg, ${HOME.navy} 0%, ${HOME.gold} 100%)`,
+                      opacity: 0.45,
+                    }}
+                  />
+                  <PlaceRoundedIcon sx={{ fontSize: 18, color: HOME.gold }} />
+                </Box>
+
+                <Stack spacing={1.25} sx={{ minWidth: 0, flex: 1 }}>
+                  <Box>
+                    <Typography
+                      sx={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        color: HOME.inkSoft,
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      Pickup
+                    </Typography>
+                    <Typography
+                      sx={{
+                        fontWeight: 700,
+                        color: HOME.navyDeep,
+                        fontSize: { xs: "0.94rem", sm: "1rem" },
+                        lineHeight: 1.35,
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {transport?.pickup_address_text || "Pickup"}
+                    </Typography>
+                    {transport?.pickup_landmark ? (
+                      <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.2 }}>
+                        Landmark: {transport.pickup_landmark}
+                      </Typography>
+                    ) : null}
+                  </Box>
+
+                  <Box>
+                    <Typography
+                      sx={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        letterSpacing: "0.06em",
+                        textTransform: "uppercase",
+                        color: HOME.inkSoft,
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      Drop-off
+                    </Typography>
+                    <Typography
+                      sx={{
+                        fontWeight: 700,
+                        color: HOME.navyDeep,
+                        fontSize: { xs: "0.94rem", sm: "1rem" },
+                        lineHeight: 1.35,
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {transport?.delivery_address_text || "Drop-off"}
+                    </Typography>
+                    {transport?.delivery_landmark ? (
+                      <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.2 }}>
+                        Landmark: {transport.delivery_landmark}
+                      </Typography>
+                    ) : null}
+                  </Box>
+                </Stack>
+              </Stack>
+            </Stack>
+          </Box>
+
+          {/* Price & status summary */}
+          <Stack
+            alignItems={{ xs: "flex-start", md: "flex-end" }}
+            spacing={1}
+            sx={{
+              flexShrink: 0,
+              minWidth: { md: 200 },
+              pt: { xs: 1, md: 0 },
+              borderTop: { xs: "1px dashed rgba(11,31,58,0.1)", md: "none" },
+            }}
+          >
+            <Box sx={{ textAlign: { xs: "left", md: "right" } }}>
+              <Typography
+                sx={{
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.05em",
+                  textTransform: "uppercase",
+                  color: HOME.inkSoft,
+                }}
+              >
+                Total fare
+              </Typography>
+              <Typography
+                sx={{
+                  fontWeight: 900,
+                  color: HOME.navyDeep,
+                  fontSize: { xs: "1.25rem", sm: "1.4rem" },
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.15,
+                }}
+              >
+                {money(booking.total_amount)}
+              </Typography>
+            </Box>
+
+            <Stack
+              direction="row"
+              spacing={0.75}
+              useFlexGap
+              sx={{ flexWrap: "wrap", justifyContent: { xs: "flex-start", md: "flex-end" } }}
+            >
+              <Chipped label={BOOKING_LABEL[booking.status] || booking.status} color={statusColor} />
+              <Chipped
+                label={paid ? "Paid" : pending ? "Payment pending" : "Unpaid"}
+                color={paid ? "#2e7d32" : pending ? "#b26a00" : "#c62828"}
+              />
+              {delivery ? (
+                <Chipped label={DELIVERY_STATUS_LABEL[delivery.status] || delivery.status} color="#1565c0" />
+              ) : null}
+              {booking.insurance_selected ? (
+                <Chipped label={`Insured to ${money(booking.insured_value)}`} color="#6a1b9a" />
+              ) : null}
+            </Stack>
+          </Stack>
+        </Stack>
+
+        {trackingItem?.receiver_code ? (
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            justifyContent="space-between"
+            spacing={1}
+            sx={{
+              mt: 2,
+              px: 2,
+              py: 1.25,
+              borderRadius: 2.5,
+              bgcolor: "rgba(11, 31, 58, 0.04)",
+              border: "1px solid rgba(11, 31, 58, 0.1)",
+            }}
+          >
+            <Stack direction="row" spacing={1} alignItems="center">
+              <KeyRoundedIcon sx={{ fontSize: 18, color: HOME.gold }} />
+              <Typography sx={{ fontSize: "0.84rem", color: HOME.navyDeep, fontWeight: 600 }}>
+                Share this verification code with the recipient:
+              </Typography>
+            </Stack>
+            <Box
+              sx={{
+                px: 1.5,
+                py: 0.4,
+                borderRadius: 1.5,
+                bgcolor: HOME.navyDeep,
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: "0.9rem",
+                letterSpacing: "0.18em",
+              }}
+            >
+              {trackingItem.receiver_code}
+            </Box>
+          </Stack>
+        ) : null}
+
+        {bookingInvoices.length > 0 || disputes.length > 0 ? (
+          <Stack
+            spacing={0.6}
+            sx={{
+              mt: 1.75,
+              p: 1.5,
+              borderRadius: 2,
+              bgcolor: HOME.warmWhite,
+              border: "1px solid rgba(11, 31, 58, 0.07)",
+            }}
+          >
+            {bookingInvoices.map((inv) => (
+              <Stack key={inv.id} direction="row" spacing={1} alignItems="center">
+                <ReceiptLongOutlinedIcon sx={{ fontSize: 16, color: HOME.inkSoft }} />
+                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+                  Invoice <strong>{inv.invoice_number}</strong>: {money(inv.total, inv.currency)} incl. VAT{" "}
+                  {money(inv.vat_amount, inv.currency)} · eTIMS{" "}
+                  {inv.etims_status === "simulated" ? "(test)" : inv.etims_status}
+                </Typography>
+              </Stack>
+            ))}
+            {disputes.map((d) => (
+              <Stack key={d.id} direction="row" spacing={1} alignItems="center">
+                <ReportProblemOutlinedIcon sx={{ fontSize: 16, color: "#b26a00" }} />
+                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+                  Report: <strong>{DISPUTE_KINDS.find((k) => k.value === d.kind)?.label || d.kind}</strong> ·{" "}
+                  {d.status.replace("_", " ")}
+                  {d.approved_amount ? ` · approved ${money(d.approved_amount)}` : ""}
+                </Typography>
+              </Stack>
+            ))}
+          </Stack>
+        ) : null}
+
+        <Divider sx={{ my: 2, borderColor: "rgba(11, 31, 58, 0.08)" }} />
+
+        <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+          {!paid && booking.status !== "cancelled" ? (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<PaymentsRoundedIcon />}
+              onClick={() => onPay(booking)}
+              sx={{
+                textTransform: "none",
+                fontWeight: 800,
+                borderRadius: "999px",
+                px: 2.25,
+                py: 0.75,
+                background: HOME.goldGradient,
+                color: "#fff",
+                boxShadow: "0 8px 18px rgba(241, 90, 34, 0.28)",
+                "&:hover": {
+                  background: `linear-gradient(135deg, ${HOME.goldMuted} 0%, ${HOME.gold} 100%)`,
+                  boxShadow: "0 10px 22px rgba(241, 90, 34, 0.36)",
+                },
+              }}
+            >
+              {pending ? "Complete payment" : "Pay now"}
+            </Button>
+          ) : null}
+          {booking.status === "completed" && !hasReview ? (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<StarRoundedIcon />}
+              onClick={() => onRate(booking)}
+              sx={{
+                textTransform: "none",
+                fontWeight: 700,
+                borderRadius: "999px",
+                px: 2,
+                color: HOME.navyDeep,
+                borderColor: "rgba(11, 31, 58, 0.24)",
+                "&:hover": { borderColor: HOME.navy, bgcolor: "rgba(11, 31, 58, 0.04)" },
+              }}
+            >
+              Rate driver
+            </Button>
+          ) : null}
+          {delivery || booking.status === "completed" ? (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<ReportProblemOutlinedIcon />}
+              onClick={() => onDispute(booking)}
+              sx={{
+                textTransform: "none",
+                fontWeight: 700,
+                borderRadius: "999px",
+                px: 2,
+                color: HOME.inkMuted,
+                borderColor: "rgba(11, 31, 58, 0.18)",
+                "&:hover": { borderColor: "#c62828", color: "#c62828", bgcolor: "rgba(198, 40, 40, 0.04)" },
+              }}
+            >
+              Report a problem
+            </Button>
+          ) : null}
+        </Stack>
+      </Box>
+    </Card>
+  );
+}
+
+function DataCard() {
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  const exportData = async () => {
+    setBusy("export");
+    setError("");
+    try {
+      const data = await api("/api/privacy/me/export?no_cache=true");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "my-lodit-data.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      setNotice("Your data file has been downloaded.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const consent = async () => {
+    setBusy("consent");
+    setError("");
+    try {
+      await api("/api/privacy/consent", { method: "POST" });
+      setNotice("Thanks. Your privacy consent is recorded.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const requestDeletion = async () => {
+    if (!window.confirm("Ask LODIT to delete your account? Our team will review and contact you before anything is removed.")) return;
+    setBusy("delete");
+    setError("");
+    try {
+      await api("/api/privacy/delete-request", { method: "POST" });
+      setNotice("Your deletion request was received. Our team will confirm within 30 days.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <Card
+      sx={{
+        width: "100%",
+        borderRadius: 3.5,
+        bgcolor: "#fff",
+        border: "1px solid rgba(11, 31, 58, 0.09)",
+        boxShadow: "0 10px 30px -12px rgba(11, 31, 58, 0.1)",
+        overflow: "hidden",
+      }}
+    >
+      <Box
+        sx={{
+          px: { xs: 2, sm: 2.5, md: 3 },
+          py: 1.75,
+          bgcolor: HOME.warmWhite,
+          borderBottom: "1px solid rgba(11, 31, 58, 0.07)",
+          display: "flex",
+          alignItems: "center",
+          gap: 1.25,
+        }}
+      >
+        <Box
+          sx={{
+            width: 36,
+            height: 36,
+            borderRadius: 2,
+            display: "grid",
+            placeItems: "center",
+            bgcolor: "rgba(11, 31, 58, 0.08)",
+            color: HOME.navyDeep,
+            flexShrink: 0,
+          }}
+        >
+          <ShieldOutlinedIcon sx={{ fontSize: 20 }} />
+        </Box>
+        <Box>
+          <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", lineHeight: 1.2 }}>
+            Your data & privacy
+          </Typography>
+          <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted }}>
+            Read how we use your information in the{" "}
+            <Box
+              component="a"
+              href="/privacy"
+              sx={{
+                color: HOME.gold,
+                fontWeight: 700,
+                textDecoration: "none",
+                "&:hover": { textDecoration: "underline" },
+              }}
+            >
+              privacy policy
+            </Box>
+            .
+          </Typography>
+        </Box>
+      </Box>
+
+      <Box sx={{ p: { xs: 2, sm: 2.5, md: 3 } }}>
+        {notice ? (
+          <Alert severity="success" onClose={() => setNotice("")} sx={{ mb: 1.75, borderRadius: 2 }}>
+            {notice}
+          </Alert>
+        ) : null}
+        {error ? (
+          <Alert severity="error" onClose={() => setError("")} sx={{ mb: 1.75, borderRadius: 2 }}>
+            {error}
+          </Alert>
+        ) : null}
+        <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<DownloadRoundedIcon />}
+            disabled={Boolean(busy)}
+            onClick={exportData}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              borderRadius: "999px",
+              px: 2,
+              color: HOME.navyDeep,
+              borderColor: "rgba(11, 31, 58, 0.22)",
+              "&:hover": { borderColor: HOME.navy, bgcolor: "rgba(11, 31, 58, 0.04)" },
+            }}
+          >
+            {busy === "export" ? "Preparing…" : "Download my data"}
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<CheckCircleOutlineRoundedIcon />}
+            disabled={Boolean(busy)}
+            onClick={consent}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              borderRadius: "999px",
+              px: 2,
+              color: HOME.navyDeep,
+              borderColor: "rgba(11, 31, 58, 0.22)",
+              "&:hover": { borderColor: HOME.navy, bgcolor: "rgba(11, 31, 58, 0.04)" },
+            }}
+          >
+            I agree to the privacy policy
+          </Button>
+          <Button
+            size="small"
+            color="error"
+            variant="outlined"
+            startIcon={<DeleteOutlineRoundedIcon />}
+            disabled={Boolean(busy)}
+            onClick={requestDeletion}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              borderRadius: "999px",
+              px: 2,
+              borderColor: "rgba(198, 40, 40, 0.35)",
+              "&:hover": { borderColor: "#c62828", bgcolor: "rgba(198, 40, 40, 0.05)" },
+            }}
+          >
+            Request account deletion
+          </Button>
+        </Stack>
+      </Box>
+    </Card>
+  );
+}
+
+export default function CustomerDeliveries() {
+  const [bookings, setBookings] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [tracking, setTracking] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [payFor, setPayFor] = useState(null);
+  const [rateFor, setRateFor] = useState(null);
+  const [disputeFor, setDisputeFor] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [mine, invoiceRows, active] = await Promise.all([
+        api("/api/bookings/mine?no_cache=true"),
+        api("/api/invoices?no_cache=true"),
+        api("/api/jobs/customer/active?no_cache=true").catch(() => []),
+      ]);
+      setBookings(mine || []);
+      setInvoices(invoiceRows || []);
+      setTracking(active || []);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const trackingByBooking = useMemo(() => {
+    const map = new Map();
+    tracking.forEach((item) => map.set(item.booking_id, item));
+    return map;
+  }, [tracking]);
+
+  return (
+    <Box
+      sx={{
+        width: "100%",
+        minHeight: "100%",
+        bgcolor: HOME.warmWhite,
+        px: { xs: 1.5, sm: 2.5, md: 3.5 },
+        py: { xs: 2, sm: 2.5, md: 3 },
+        boxSizing: "border-box",
+        fontFamily: HOME.fontBody,
+      }}
+    >
+      {/* Full-width curved hero banner */}
+      <Box
+        sx={{
+          width: "100%",
+          borderRadius: 4,
+          p: { xs: 2.25, sm: 3, md: 3.5 },
+          mb: 2.5,
+          color: "#fff",
+          background: `${HOME.heroBackgroundAccent}, ${HOME.navyGradient}`,
+          boxShadow: "0 16px 36px -14px rgba(6, 20, 40, 0.35)",
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          alignItems={{ xs: "flex-start", sm: "center" }}
+          justifyContent="space-between"
+          spacing={2}
+        >
+          <Stack direction="row" spacing={1.75} alignItems="center">
+            <Box
+              sx={{
+                width: 48,
+                height: 48,
+                borderRadius: 2.5,
+                display: "grid",
+                placeItems: "center",
+                bgcolor: "rgba(241, 90, 34, 0.18)",
+                border: "1px solid rgba(241, 90, 34, 0.38)",
+                color: HOME.goldMuted,
+                flexShrink: 0,
+              }}
+            >
+              <LocalShippingRoundedIcon sx={{ fontSize: 26 }} />
+            </Box>
+            <Box>
+              <Typography
+                sx={{
+                  fontFamily: HOME.fontDisplay,
+                  fontWeight: 900,
+                  color: "#fff",
+                  fontSize: { xs: "1.35rem", sm: "1.6rem" },
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.15,
+                }}
+              >
+                My deliveries
+              </Typography>
+              <Typography sx={{ color: "rgba(255,255,255,0.78)", fontSize: "0.9rem", mt: 0.35 }}>
+                Pay, track, rate and report problems without leaving LODIT.
+              </Typography>
+            </Box>
+          </Stack>
+
+          {!loading ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+              <Chip
+                size="small"
+                label={`${bookings.length} ${bookings.length === 1 ? "delivery" : "deliveries"}`}
+                sx={{
+                  bgcolor: "rgba(255,255,255,0.12)",
+                  color: "#fff",
+                  fontWeight: 700,
+                  border: "1px solid rgba(255,255,255,0.2)",
+                }}
+              />
+            </Stack>
+          ) : null}
+        </Stack>
+      </Box>
+
+      {error ? (
+        <Alert severity="error" sx={{ mb: 2, borderRadius: 2.5 }}>
+          {error}
+        </Alert>
+      ) : null}
+
+      {loading ? (
+        <Box sx={{ display: "grid", placeItems: "center", py: 8 }}>
+          <CircularProgress sx={{ color: HOME.gold }} />
+        </Box>
+      ) : bookings.length === 0 ? (
+        <Card
+          sx={{
+            width: "100%",
+            p: { xs: 3.5, sm: 5 },
+            borderRadius: 3.5,
+            bgcolor: "#fff",
+            border: "1px dashed rgba(11, 31, 58, 0.2)",
+            boxShadow: "none",
+            textAlign: "center",
+          }}
+        >
+          <LocalShippingRoundedIcon sx={{ fontSize: 40, color: HOME.inkSoft, mb: 1 }} />
+          <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1.05rem" }}>
+            No deliveries yet
+          </Typography>
+          <Typography sx={{ color: HOME.inkMuted, fontSize: "0.9rem", mt: 0.5 }}>
+            Book a move to track it, pay securely, and manage everything right here.
+          </Typography>
+        </Card>
+      ) : (
+        <Stack spacing={2.25} sx={{ width: "100%" }}>
+          {bookings.map((booking) => (
+            <BookingCard
+              key={booking.id}
+              booking={booking}
+              trackingItem={trackingByBooking.get(booking.id)}
+              invoices={invoices}
+              onPay={setPayFor}
+              onRate={setRateFor}
+              onDispute={setDisputeFor}
+            />
+          ))}
+        </Stack>
+      )}
+
+      <Box sx={{ mt: 2.5, width: "100%" }}>
+        <DataCard />
+      </Box>
+
+      {payFor ? (
+        <PayDialog booking={payFor} onClose={() => setPayFor(null)} onChanged={load} />
+      ) : null}
+      {rateFor ? (
+        <RateDialog booking={rateFor} onClose={() => setRateFor(null)} onChanged={load} />
+      ) : null}
+      {disputeFor ? (
+        <DisputeDialog booking={disputeFor} onClose={() => setDisputeFor(null)} onChanged={load} />
+      ) : null}
+    </Box>
+  );
+}

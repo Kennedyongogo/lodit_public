@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup, CircleMarker, useMap } from "react-leaflet";
-import L from "leaflet";
+import { MapContainer, TileLayer, CircleMarker, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { useNavigate } from "react-router-dom";
 import {
@@ -9,25 +8,32 @@ import {
   Button,
   Chip,
   CircularProgress,
+  IconButton,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import MyLocationRoundedIcon from "@mui/icons-material/MyLocationRounded";
 import SensorsRoundedIcon from "@mui/icons-material/SensorsRounded";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
+import LiveVehicleMarker, {
+  fetchPrimaryVehicleKind,
+  useTravelHeading,
+} from "../components/common/LiveVehicleMarker";
+import DispatchBell from "../components/driver/DispatchBell";
+import {
+  JobRouteLayer,
+  JobRouteSummaries,
+  useOfferRoutes,
+} from "../components/common/JobRoute";
+import useDriverJobs from "../hooks/useDriverJobs";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
 const MAP_MAX_ZOOM = 22;
-
-const meIcon = new L.DivIcon({
-  className: "lodit-driver-live-marker",
-  html: `<div style="width:34px;height:34px;border-radius:50%;background:#1B5EA8;border:3px solid #fff;box-shadow:0 0 0 7px rgba(27,94,168,.22),0 8px 18px rgba(8,22,43,.35);"></div>`,
-  iconSize: [34, 34],
-  iconAnchor: [17, 17],
-});
 
 function FollowMe({ location, enabled }) {
   const map = useMap();
@@ -75,6 +81,23 @@ export default function DriverMap() {
     if (location) setReady(true);
   }, [location]);
 
+  const heading = useTravelHeading(location);
+  const [vehicleKind, setVehicleKind] = useState("van");
+  const { offers, active, refresh } = useDriverJobs({ enabled: ready });
+  const activeRoutes = useOfferRoutes(active, location);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPrimaryVehicleKind()
+      .then((kind) => {
+        if (!cancelled && kind) setVehicleKind(kind);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const logout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -105,6 +128,28 @@ export default function DriverMap() {
         }}
       >
         <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+          <Tooltip title="Back to workspace">
+            <IconButton
+              onClick={() => navigate("/driver")}
+              aria-label="Back to workspace"
+              size="small"
+              sx={{
+                color: HOME.navyDeep,
+                border: `1px solid ${HOME.border}`,
+                bgcolor: "#fff",
+                borderRadius: 2,
+                width: 36,
+                height: 36,
+                flexShrink: 0,
+                "&:hover": {
+                  bgcolor: "rgba(11,31,58,0.06)",
+                  borderColor: HOME.navyDeep,
+                },
+              }}
+            >
+              <ArrowBackRoundedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Box component="img" src={BRAND_LOGO_SRC} alt="LODIT" sx={{ height: 34 }} />
           <Box sx={{ minWidth: 0 }}>
             <Typography
@@ -125,6 +170,7 @@ export default function DriverMap() {
         </Stack>
 
         <Stack direction="row" spacing={1} alignItems="center">
+          <DispatchBell />
           <Chip
             icon={<SensorsRoundedIcon sx={{ fontSize: "16px !important" }} />}
             label={online ? "Live" : "Offline"}
@@ -212,23 +258,30 @@ export default function DriverMap() {
                     weight: 1,
                   }}
                 />
-                <Marker position={[location.latitude, location.longitude]} icon={meIcon}>
-                  <Popup>
-                    <strong>You (Driver)</strong>
-                    <br />
-                    Live location
-                    {location.speed != null && Number.isFinite(location.speed) ? (
-                      <>
-                        <br />
-                        Speed: {(location.speed * 3.6).toFixed(1)} km/h
-                      </>
-                    ) : null}
-                  </Popup>
-                </Marker>
+                <LiveVehicleMarker
+                  latitude={location.latitude}
+                  longitude={location.longitude}
+                  kind={vehicleKind}
+                  heading={heading}
+                  popupHtml={`<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">Live GPS active</div>${
+                    location.speed != null && Number.isFinite(location.speed)
+                      ? `<div class="lodit-popup-meta">Speed: ${(location.speed * 3.6).toFixed(1)} km/h</div>`
+                      : ""
+                  }`}
+                />
               </>
             ) : null}
+
+            {offers.map((job) => (
+              <JobRouteLayer key={`offer-${job.id}`} job={job} />
+            ))}
+            {active.map((job) => (
+              <JobRouteLayer key={`active-${job.id}`} job={job} route={activeRoutes[job.id]} />
+            ))}
           </MapContainer>
         )}
+
+        <JobRouteSummaries jobs={active} routes={activeRoutes} onJobChanged={refresh} />
 
         <Box sx={{ position: "absolute", left: 12, right: 12, bottom: 12, zIndex: 500 }}>
           {error ? (

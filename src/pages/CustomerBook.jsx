@@ -5,7 +5,9 @@ import {
   Box,
   Button,
   CircularProgress,
+  FormControlLabel,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
@@ -14,6 +16,7 @@ import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import RouteRoundedIcon from "@mui/icons-material/RouteRounded";
 import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import Inventory2RoundedIcon from "@mui/icons-material/Inventory2Rounded";
+import VerifiedUserRoundedIcon from "@mui/icons-material/VerifiedUserRounded";
 import { HOME as BRAND_HOME } from "../components/Home/homeShared";
 import LocationPickerMap from "../components/common/LocationPickerMap";
 
@@ -52,27 +55,41 @@ function isRodGoods(goodsOrName) {
 
 function SectionLabel({ step, title }) {
   return (
-    <Stack direction="row" spacing={1.5} alignItems="baseline" sx={{ mb: 2 }}>
-      <Typography
-        component="span"
+    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2.25 }}>
+      <Box
         sx={{
-          fontFamily: HOME.fontDisplay,
-          fontWeight: 800,
-          fontSize: "0.75rem",
-          letterSpacing: "0.14em",
-          color: HOME.gold,
-          textTransform: "uppercase",
+          width: 34,
+          height: 34,
+          flexShrink: 0,
+          borderRadius: "10px",
+          display: "grid",
+          placeItems: "center",
+          bgcolor: "rgba(241,90,34,0.1)",
+          border: "1px solid rgba(241,90,34,0.28)",
         }}
       >
-        {String(step).padStart(2, "0")}
-      </Typography>
+        <Typography
+          component="span"
+          sx={{
+            fontFamily: HOME.fontDisplay,
+            fontWeight: 800,
+            fontSize: "0.78rem",
+            letterSpacing: "0.04em",
+            color: HOME.gold,
+          }}
+        >
+          {String(step).padStart(2, "0")}
+        </Typography>
+      </Box>
       <Typography
+        component="h2"
         sx={{
           fontFamily: HOME.fontDisplay,
-          fontWeight: 700,
-          fontSize: { xs: "1.35rem", md: "1.55rem" },
+          fontWeight: 750,
+          fontSize: { xs: "1.3rem", md: "1.5rem" },
           color: HOME.navyDeep,
           letterSpacing: "-0.02em",
+          m: 0,
         }}
       >
         {title}
@@ -96,8 +113,11 @@ export default function CustomerBook() {
   const [catalogQ, setCatalogQ] = useState("");
   const [selectedGoods, setSelectedGoods] = useState(null);
   const [weightLockedByUser, setWeightLockedByUser] = useState(false);
+  const [landmarks, setLandmarks] = useState({ pickup: "", delivery: "" });
+  const [insurance, setInsurance] = useState({ on: false, value: "" });
   const [form, setForm] = useState({
     item_name: "",
+    cargo_description: "",
     quantity: "1",
     declared_weight_kg: "",
     diameter_mm: "",
@@ -109,6 +129,9 @@ export default function CustomerBook() {
     delivery_latitude: "",
     delivery_longitude: "",
   });
+
+  // What the customer is moving: catalog type if picked, otherwise their own description.
+  const cargoLabel = (form.item_name || form.cargo_description || "").trim().slice(0, 120);
 
   useEffect(() => {
     if (!localStorage.getItem("token") || !user) {
@@ -166,7 +189,7 @@ export default function CustomerBook() {
     const files = (fileList || []).slice(0, 8);
     const body = new FormData();
     files.forEach((file) => body.append("images", file));
-    const typed = (nextForm.item_name || "").trim();
+    const typed = (nextForm.item_name || nextForm.cargo_description || "").trim();
     body.append("item_name", typed || "cargo");
     body.append("quantity", String(nextForm.quantity || 1));
     if (nextForm.diameter_mm) body.append("diameter_mm", String(nextForm.diameter_mm));
@@ -202,12 +225,12 @@ export default function CustomerBook() {
   const selectGoods = (goods) => {
     if (!goods?.name) return;
     setSelectedGoods(goods);
-    setWeightLockedByUser(false);
     setCatalogQ("");
     const nextForm = {
       ...form,
       item_name: goods.name,
-      declared_weight_kg: "",
+      // Keep a weight the customer already typed; only reset the auto-filled value.
+      declared_weight_kg: weightLockedByUser ? form.declared_weight_kg : "",
       diameter_mm: isRodGoods(goods) ? form.diameter_mm : "",
       length_m: isRodGoods(goods) ? form.length_m : "",
     };
@@ -230,7 +253,7 @@ export default function CustomerBook() {
     setPhotos((prev) => {
       const next = (replace ? incoming : [...prev, ...incoming]).slice(0, 8);
       setPreviews(next.map((f) => URL.createObjectURL(f)));
-      if (form.item_name.trim()) {
+      if (cargoLabel) {
         void requestWeightPreview(next, form);
       } else {
         void requestWeightPreview(next, { ...form, item_name: "" });
@@ -243,7 +266,7 @@ export default function CustomerBook() {
     setPhotos((prev) => {
       const next = prev.filter((_, i) => i !== index);
       setPreviews(next.map((f) => URL.createObjectURL(f)));
-      if (form.item_name.trim()) void requestWeightPreview(next, form);
+      if (cargoLabel) void requestWeightPreview(next, form);
       else if (!next.length) setEstimateInfo(null);
       else void requestWeightPreview(next, { ...form, item_name: "" });
       return next;
@@ -253,12 +276,13 @@ export default function CustomerBook() {
   const clearPhotos = () => {
     setPhotos([]);
     setPreviews([]);
-    if (form.item_name.trim()) void requestWeightPreview([], form);
+    if (cargoLabel) void requestWeightPreview([], form);
     else setEstimateInfo(null);
   };
 
+  const declaredKg = Number(form.declared_weight_kg);
   const weightReady =
-    Boolean(form.declared_weight_kg) ||
+    (Number.isFinite(declaredKg) && declaredKg > 0) ||
     estimateInfo?.estimated_weight_kg != null ||
     (isRodGoods(selectedGoods || form.item_name) &&
       form.diameter_mm &&
@@ -271,11 +295,11 @@ export default function CustomerBook() {
       : null);
 
   const runMatch = async () => {
-    if (!form.item_name.trim()) {
+    if (!cargoLabel) {
       Swal.fire({
         icon: "warning",
-        title: "Select goods type",
-        text: "Pick what you are moving from the catalog before matching.",
+        title: "Describe your cargo",
+        text: "Tell us what you are moving (or pick a catalog type) before matching.",
         confirmButtonColor: HOME.gold,
       });
       return;
@@ -286,7 +310,7 @@ export default function CustomerBook() {
         title: "Weight needed",
         text: isRodGoods(selectedGoods || form.item_name)
           ? "Enter rod diameter (mm), length (m), and quantity."
-          : "Confirm catalog weight or enter declared kg before matching.",
+          : "Enter the cargo weight in kg before matching.",
         confirmButtonColor: HOME.gold,
       });
       return;
@@ -334,7 +358,7 @@ export default function CustomerBook() {
       }
 
       if (weightToSend == null || !Number.isFinite(weightToSend) || weightToSend <= 0) {
-        throw new Error("Weight unavailable. Select goods and confirm weight first.");
+        throw new Error("Enter the cargo weight in kg first.");
       }
 
       const reqRes = await fetch("/api/transport-requests", {
@@ -347,9 +371,11 @@ export default function CustomerBook() {
           delivery_address_text: form.delivery_address_text.trim(),
           delivery_latitude: Number(form.delivery_latitude),
           delivery_longitude: Number(form.delivery_longitude),
+          pickup_landmark: landmarks.pickup.trim() || null,
+          delivery_landmark: landmarks.delivery.trim() || null,
           requested_service: "household",
           status: "open",
-          notes: form.item_name,
+          notes: cargoLabel,
         }),
       });
       const reqData = await reqRes.json().catch(() => ({}));
@@ -362,7 +388,8 @@ export default function CustomerBook() {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({
-          item_name: form.item_name.trim(),
+          item_name: cargoLabel,
+          description: form.cargo_description.trim() || null,
           quantity: Number(form.quantity) || 1,
           declared_weight_kg: weightToSend,
           auto_estimate: true,
@@ -458,6 +485,8 @@ export default function CustomerBook() {
           transporter_id: match.transporter_id,
           vehicle_id: match.vehicle_id,
           total_amount: match.total_amount_with_fees || match.total_amount,
+          insurance_selected: insurance.on,
+          insured_value: insurance.on ? Number(insurance.value) : null,
         }),
       });
       const bookData = await bookRes.json().catch(() => ({}));
@@ -486,16 +515,27 @@ export default function CustomerBook() {
 
   const fieldSx = {
     "& .MuiOutlinedInput-root": {
-      bgcolor: "rgba(255,255,255,0.92)",
-      borderRadius: 1.5,
+      bgcolor: "#fff",
+      borderRadius: 2,
       fontFamily: HOME.fontBody,
+      fontSize: "0.98rem",
       transition: "border-color 0.2s ease, box-shadow 0.2s ease",
       "& fieldset": { borderColor: "rgba(11,31,58,0.12)" },
-      "&:hover fieldset": { borderColor: "rgba(241,90,34,0.45)" },
+      "&:hover fieldset": { borderColor: "rgba(241,90,34,0.4)" },
       "&.Mui-focused fieldset": { borderColor: HOME.gold, borderWidth: 1.5 },
+      "&.Mui-focused": { boxShadow: "0 0 0 4px rgba(241,90,34,0.12)" },
     },
-    "& .MuiInputLabel-root": { fontFamily: HOME.fontBody },
-    "& .MuiFormHelperText-root": { fontFamily: HOME.fontBody },
+    "& .MuiInputLabel-root": {
+      fontFamily: HOME.fontBody,
+      fontWeight: 600,
+      color: HOME.inkMuted,
+      "&.Mui-focused": { color: HOME.gold },
+    },
+    "& .MuiFormHelperText-root": {
+      fontFamily: HOME.fontBody,
+      color: HOME.inkSoft,
+      mx: 0.25,
+    },
   };
 
   const aiSuggestions =
@@ -518,7 +558,7 @@ export default function CustomerBook() {
   };
 
   const stepDone = {
-    goods: Boolean(form.item_name.trim()) && weightReady,
+    goods: Boolean(cargoLabel) && weightReady,
     route:
       Boolean(form.pickup_address_text.trim()) &&
       Boolean(form.delivery_address_text.trim()),
@@ -641,10 +681,14 @@ export default function CustomerBook() {
               Pick your cargo. Confirm weight. Get matched drivers — fast.
             </Typography>
 
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ mt: 2.75, flexWrap: "wrap", gap: 1 }}
+            <Box
+              sx={{
+                mt: 2.75,
+                width: { xs: "100%", md: "auto" },
+                display: { xs: "grid", md: "inline-flex" },
+                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                gap: { xs: 1, sm: 1.25 },
+              }}
             >
               {[
                 { n: "1", label: "Cargo", done: stepDone.goods },
@@ -654,40 +698,52 @@ export default function CustomerBook() {
                 <Box
                   key={s.n}
                   sx={{
-                    display: "inline-flex",
+                    display: "flex",
+                    flexDirection: { xs: "column", sm: "row" },
                     alignItems: "center",
-                    gap: 0.75,
-                    px: 1.5,
-                    py: 0.65,
-                    borderRadius: 1,
-                    bgcolor: s.done ? "rgba(241,90,34,0.22)" : "rgba(255,255,255,0.08)",
+                    justifyContent: "center",
+                    gap: { xs: 0.55, sm: 0.85 },
+                    px: { xs: 1, sm: 1.75 },
+                    py: { xs: 1.15, sm: 0.8 },
+                    borderRadius: 2.5,
+                    bgcolor: s.done ? "rgba(241,90,34,0.22)" : "rgba(255,255,255,0.09)",
                     border: `1px solid ${
-                      s.done ? "rgba(241,90,34,0.55)" : "rgba(255,255,255,0.14)"
+                      s.done ? "rgba(241,90,34,0.6)" : "rgba(255,255,255,0.16)"
                     }`,
-                    transition: "background 0.25s ease, border-color 0.25s ease",
+                    boxShadow: s.done ? "0 6px 18px rgba(241,90,34,0.18)" : "none",
+                    transition: "background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease",
                   }}
                 >
                   <Box
                     sx={{
-                      width: 22,
-                      height: 22,
+                      width: 24,
+                      height: 24,
                       borderRadius: "50%",
                       display: "grid",
                       placeItems: "center",
-                      bgcolor: s.done ? HOME.gold : "rgba(255,255,255,0.12)",
-                      fontSize: "0.7rem",
+                      bgcolor: s.done ? HOME.gold : "rgba(255,255,255,0.14)",
+                      color: "#fff",
+                      fontSize: "0.72rem",
                       fontWeight: 800,
                       fontFamily: HOME.fontDisplay,
+                      flexShrink: 0,
                     }}
                   >
                     {s.done ? "✓" : s.n}
                   </Box>
-                  <Typography sx={{ fontSize: "0.82rem", fontWeight: 600 }}>
+                  <Typography
+                    sx={{
+                      fontSize: { xs: "0.78rem", sm: "0.84rem" },
+                      fontWeight: 700,
+                      letterSpacing: "0.01em",
+                      textAlign: "center",
+                    }}
+                  >
                     {s.label}
                   </Typography>
                 </Box>
               ))}
-            </Stack>
+            </Box>
           </Box>
 
           {/* Booking route animation */}
@@ -850,101 +906,30 @@ export default function CustomerBook() {
         >
           <SectionLabel step={1} title="What are you moving?" />
           <Typography sx={{ color: HOME.inkMuted, mb: 2.5, maxWidth: 560, lineHeight: 1.5 }}>
-            Choose from the catalog. Weight comes from reference values, rod dimensions, or
-            your declared kg.
+            Describe what you are moving and enter its weight in kg. Picking a catalog type
+            is optional.
           </Typography>
 
-          <Box sx={{ position: "relative", mb: 3, width: "100%" }}>
-            <TextField
-              label="Search catalog"
-              placeholder="Type to see logistics catalog matches…"
-              value={catalogQ}
-              onChange={(e) => setCatalogQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  commitCatalogSearch();
-                }
-              }}
-              helperText="Matches come from your goods database only"
-              fullWidth
-              sx={{ ...fieldSx, width: "100%" }}
-            />
-            {catalogQ.trim() && filteredCatalog.length ? (
-              <Box
-                sx={{
-                  position: "absolute",
-                  left: 0,
-                  right: 0,
-                  top: "100%",
-                  mt: 0.5,
-                  zIndex: 20,
-                  maxHeight: 240,
-                  overflowY: "auto",
-                  bgcolor: "#fff",
-                  border: `1px solid ${HOME.border}`,
-                  borderRadius: 1.5,
-                  boxShadow: HOME.shadowMd,
-                }}
-              >
-                {filteredCatalog.slice(0, 8).map((g) => (
-                  <Box
-                    key={g.name}
-                    component="button"
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      selectGoods(g);
-                      setCatalogQ("");
-                    }}
-                    sx={{
-                      display: "block",
-                      width: "100%",
-                      textAlign: "left",
-                      appearance: "none",
-                      border: 0,
-                      borderBottom: `1px solid ${HOME.border}`,
-                      bgcolor: "transparent",
-                      px: 1.75,
-                      py: 1.15,
-                      cursor: "pointer",
-                      fontFamily: HOME.fontBody,
-                      fontSize: "0.92rem",
-                      fontWeight: 600,
-                      color: HOME.navyDeep,
-                      "&:hover": { bgcolor: "rgba(241,90,34,0.06)" },
-                      "&:last-child": { borderBottom: 0 },
-                    }}
-                  >
-                    {g.name}
-                    <Box
-                      component="span"
-                      sx={{
-                        display: "block",
-                        fontSize: "0.72rem",
-                        fontWeight: 500,
-                        color: HOME.inkMuted,
-                        mt: 0.15,
-                      }}
-                    >
-                      {g.category}
-                      {g.typical_weight_kg != null ? ` · ~${g.typical_weight_kg} kg` : ""}
-                    </Box>
-                  </Box>
-                ))}
-              </Box>
-            ) : null}
-          </Box>
+          <TextField
+            label="Describe your cargo"
+            placeholder="e.g. 3 bags of cement, a sofa set, household furniture…"
+            value={form.cargo_description}
+            onChange={(e) => setForm((f) => ({ ...f, cargo_description: e.target.value }))}
+            multiline
+            minRows={2}
+            maxRows={5}
+            inputProps={{ maxLength: 2000 }}
+            helperText="Tell the driver what to expect — quantity, size, fragile items, etc."
+            fullWidth
+            sx={{ ...fieldSx, width: "100%", mb: 3 }}
+          />
 
-          {form.item_name ? (
+          {cargoLabel ? (
             <Box
               sx={{
                 width: "100%",
                 display: "grid",
-                gridTemplateColumns: {
-                  xs: "1fr",
-                  md: "minmax(0,1.4fr) minmax(0,1fr)",
-                },
+                gridTemplateColumns: "minmax(0, 1fr)",
                 gap: { xs: 2.5, md: 4 },
                 alignItems: "end",
                 py: 2.5,
@@ -952,128 +937,19 @@ export default function CustomerBook() {
                 borderTop: `1px solid ${HOME.border}`,
               }}
             >
-              <Box>
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-                  <Inventory2RoundedIcon sx={{ color: HOME.gold, fontSize: 22 }} />
-                  <Typography
-                    sx={{
-                      fontFamily: HOME.fontDisplay,
-                      fontWeight: 800,
-                      fontSize: { xs: "1.4rem", md: "1.75rem" },
-                      letterSpacing: "-0.03em",
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {form.item_name}
-                  </Typography>
-                </Stack>
-                <Typography sx={{ color: HOME.inkSoft, fontSize: "0.88rem", mb: 2 }}>
-                  {estimating
-                    ? "Updating weight…"
-                    : weightReady
-                      ? "Ready to quote"
-                      : isRodGoods(selectedGoods || form.item_name)
-                        ? "Enter diameter & length"
-                        : "Confirm weight below"}
-                </Typography>
-
-                <Stack
-                  direction="row"
-                  spacing={{ xs: 3, md: 5 }}
-                  sx={{ flexWrap: "wrap", rowGap: 2 }}
-                >
-                  <Box>
-                    <Typography
-                      sx={{
-                        fontSize: "0.7rem",
-                        letterSpacing: "0.12em",
-                        textTransform: "uppercase",
-                        color: HOME.inkSoft,
-                        fontWeight: 700,
-                        mb: 0.35,
-                      }}
-                    >
-                      Weight
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontFamily: HOME.fontDisplay,
-                        fontWeight: 800,
-                        fontSize: { xs: "2.4rem", md: "3rem" },
-                        letterSpacing: "-0.04em",
-                        lineHeight: 1,
-                        color: HOME.navyDeep,
-                      }}
-                    >
-                      {estimating ? "…" : displayWeight || "—"}
-                      <Box
-                        component="span"
-                        sx={{
-                          fontSize: "0.9rem",
-                          fontWeight: 600,
-                          ml: 0.75,
-                          color: HOME.inkMuted,
-                          letterSpacing: 0,
-                        }}
-                      >
-                        KG
-                      </Box>
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography
-                      sx={{
-                        fontSize: "0.7rem",
-                        letterSpacing: "0.12em",
-                        textTransform: "uppercase",
-                        color: HOME.inkSoft,
-                        fontWeight: 700,
-                        mb: 0.35,
-                      }}
-                    >
-                      Volume
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontFamily: HOME.fontDisplay,
-                        fontWeight: 700,
-                        fontSize: "1.35rem",
-                        color: HOME.navyMid,
-                      }}
-                    >
-                      {estimateInfo?.estimated_volume_m3 == null
-                        ? "—"
-                        : `${estimateInfo.estimated_volume_m3} m³`}
-                    </Typography>
-                  </Box>
-                </Stack>
-              </Box>
-
               <Stack spacing={2}>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                  <TextField
-                    label="Quantity"
-                    type="number"
-                    value={form.quantity}
-                    onChange={(e) => {
-                      const next = { ...form, quantity: e.target.value };
-                      setForm(next);
-                      if (form.item_name.trim()) void requestWeightPreview(photos, next);
-                    }}
-                    sx={{ ...fieldSx, flex: 1 }}
-                  />
-                  <TextField
-                    label="Weight (kg)"
-                    type="number"
-                    value={form.declared_weight_kg}
-                    onChange={(e) => {
-                      setWeightLockedByUser(true);
-                      setForm((f) => ({ ...f, declared_weight_kg: e.target.value }));
-                    }}
-                    helperText="Override if you know the exact weight"
-                    sx={{ ...fieldSx, flex: 1.2 }}
-                  />
-                </Stack>
+                <TextField
+                  label="Weight (kg)"
+                  type="number"
+                  value={form.declared_weight_kg}
+                  onChange={(e) => {
+                    setWeightLockedByUser(true);
+                    setForm((f) => ({ ...f, declared_weight_kg: e.target.value }));
+                  }}
+                  helperText="Enter the weight you know, in kg"
+                  fullWidth
+                  sx={{ ...fieldSx, width: "100%" }}
+                />
                 {isRodGoods(selectedGoods || form.item_name) ? (
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
                     <TextField
@@ -1112,7 +988,7 @@ export default function CustomerBook() {
             </Box>
           ) : (
             <Typography sx={{ color: HOME.inkSoft, fontSize: "0.92rem" }}>
-              Select a goods type to unlock weight and quoting.
+              Describe your cargo to unlock weight and quoting.
             </Typography>
           )}
         </Box>
@@ -1275,129 +1151,261 @@ export default function CustomerBook() {
         >
           <SectionLabel step={3} title="Pickup & delivery" />
           <Typography sx={{ color: HOME.inkMuted, mb: 2.5, maxWidth: 560 }}>
-            Type the address, then place the pin on the map. Drag or tap to fine-tune.
+            Search a place or drop the pin on the map. Drag the pin anytime to fine-tune.
           </Typography>
 
           <Stack spacing={3} sx={{ width: "100%" }}>
-            <Box sx={{ width: "100%" }}>
-              <Typography
-                sx={{
-                  fontFamily: HOME.fontDisplay,
-                  fontWeight: 700,
-                  fontSize: "1.05rem",
-                  mb: 1.25,
-                  color: HOME.navyDeep,
-                }}
-              >
-                Pickup
-              </Typography>
-              <TextField
-                label="Pickup address"
-                value={form.pickup_address_text}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, pickup_address_text: e.target.value }))
-                }
-                fullWidth
-                sx={{ ...fieldSx, mb: 1.5, width: "100%" }}
-              />
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1.5}
-                sx={{ width: "100%", mb: 1.5 }}
-              >
-                <TextField
-                  label="Pickup latitude"
-                  value={form.pickup_latitude}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, pickup_latitude: e.target.value }))
-                  }
-                  sx={{ ...fieldSx, flex: 1, width: "100%" }}
-                />
-                <TextField
-                  label="Pickup longitude"
-                  value={form.pickup_longitude}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, pickup_longitude: e.target.value }))
-                  }
-                  sx={{ ...fieldSx, flex: 1, width: "100%" }}
-                />
-              </Stack>
-              <LocationPickerMap
-                mapId="pickup"
-                title="Pickup on map"
-                hint="Centered on your location — drag or tap to move"
-                showMyLocation
-                accent={HOME.gold}
-                latitude={form.pickup_latitude}
-                longitude={form.pickup_longitude}
-                onChange={({ latitude, longitude }) =>
-                  setForm((f) => ({
-                    ...f,
-                    pickup_latitude: String(latitude),
-                    pickup_longitude: String(longitude),
-                  }))
-                }
-              />
-            </Box>
+            <LocationPickerMap
+              mapId="pickup"
+              title="Pickup location"
+              hint="Search pickup, use My location, or drag the pin"
+              searchPlaceholder="Where are we picking up? (e.g. Upper Hill, Westlands…)"
+              showMyLocation
+              accent={HOME.gold}
+              address={form.pickup_address_text}
+              latitude={form.pickup_latitude}
+              longitude={form.pickup_longitude}
+              onChange={({ latitude, longitude, address }) =>
+                setForm((f) => ({
+                  ...f,
+                  ...(latitude !== undefined ? { pickup_latitude: String(latitude) } : {}),
+                  ...(longitude !== undefined ? { pickup_longitude: String(longitude) } : {}),
+                  ...(address !== undefined ? { pickup_address_text: address } : {}),
+                }))
+              }
+            />
 
-            <Box sx={{ width: "100%" }}>
-              <Typography
-                sx={{
-                  fontFamily: HOME.fontDisplay,
-                  fontWeight: 700,
-                  fontSize: "1.05rem",
-                  mb: 1.25,
-                  color: HOME.navyDeep,
-                }}
-              >
-                Delivery
-              </Typography>
+            <LocationPickerMap
+              mapId="delivery"
+              title="Delivery destination"
+              hint="Search destination or tap the map to drop the pin"
+              searchPlaceholder="Where is it going? (e.g. Kilimani, Kabiria, Syokimau…)"
+              accent={HOME.navyDeep}
+              address={form.delivery_address_text}
+              latitude={form.delivery_latitude || ""}
+              longitude={form.delivery_longitude || ""}
+              onChange={({ latitude, longitude, address }) =>
+                setForm((f) => ({
+                  ...f,
+                  ...(latitude !== undefined ? { delivery_latitude: String(latitude) } : {}),
+                  ...(longitude !== undefined ? { delivery_longitude: String(longitude) } : {}),
+                  ...(address !== undefined ? { delivery_address_text: address } : {}),
+                }))
+              }
+            />
+
+            <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
               <TextField
-                label="Delivery address"
-                value={form.delivery_address_text}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, delivery_address_text: e.target.value }))
-                }
+                label="Pickup landmark (optional)"
+                placeholder="e.g. Opposite Naivas, blue gate"
+                value={landmarks.pickup}
+                onChange={(e) => setLandmarks((l) => ({ ...l, pickup: e.target.value.slice(0, 160) }))}
                 fullWidth
-                sx={{ ...fieldSx, mb: 1.5, width: "100%" }}
+                helperText="Helps the driver find the exact spot."
               />
+              <TextField
+                label="Drop-off landmark (optional)"
+                placeholder="e.g. Next to the petrol station, 2nd floor"
+                value={landmarks.delivery}
+                onChange={(e) => setLandmarks((l) => ({ ...l, delivery: e.target.value.slice(0, 160) }))}
+                fullWidth
+                helperText="Helps the driver find the exact spot."
+              />
+            </Stack>
+
+            <Box
+              sx={{
+                p: { xs: 2, sm: 2.5 },
+                borderRadius: 3,
+                border: insurance.on ? `1.5px solid ${HOME.navyDeep}` : `1px solid ${HOME.border}`,
+                bgcolor: insurance.on ? "rgba(11, 31, 58, 0.025)" : "#fff",
+                transition: "border-color 0.2s ease, background-color 0.2s ease",
+              }}
+            >
               <Stack
-                direction={{ xs: "column", sm: "row" }}
+                direction="row"
+                alignItems="center"
+                justifyContent="space-between"
                 spacing={1.5}
-                sx={{ width: "100%", mb: 1.5 }}
               >
-                <TextField
-                  label="Delivery latitude"
-                  value={form.delivery_latitude}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, delivery_latitude: e.target.value }))
+                <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                  <Box
+                    sx={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 2,
+                      bgcolor: insurance.on ? HOME.navyDeep : "rgba(11,31,58,0.07)",
+                      color: insurance.on ? "#fff" : HOME.navyDeep,
+                      display: "grid",
+                      placeItems: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <VerifiedUserRoundedIcon fontSize="small" />
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "0.98rem", lineHeight: 1.2 }}>
+                      Cargo insurance (optional)
+                    </Typography>
+                    <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mt: 0.2 }}>
+                      Cover your goods against accidental damage or loss in transit.
+                    </Typography>
+                  </Box>
+                </Stack>
+                <FormControlLabel
+                  sx={{ m: 0, flexShrink: 0 }}
+                  control={
+                    <Switch
+                      checked={insurance.on}
+                      onChange={(e) => setInsurance((i) => ({ ...i, on: e.target.checked }))}
+                    />
                   }
-                  sx={{ ...fieldSx, flex: 1, width: "100%" }}
-                />
-                <TextField
-                  label="Delivery longitude"
-                  value={form.delivery_longitude}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, delivery_longitude: e.target.value }))
-                  }
-                  sx={{ ...fieldSx, flex: 1, width: "100%" }}
+                  label={insurance.on ? "On" : "Off"}
+                  labelPlacement="start"
                 />
               </Stack>
-              <LocationPickerMap
-                mapId="delivery"
-                title="Delivery on map"
-                hint="Starts in Nairobi — tap the map to drop the delivery pin"
-                accent={HOME.navyDeep}
-                latitude={form.delivery_latitude || ""}
-                longitude={form.delivery_longitude || ""}
-                onChange={({ latitude, longitude }) =>
-                  setForm((f) => ({
-                    ...f,
-                    delivery_latitude: String(latitude),
-                    delivery_longitude: String(longitude),
-                  }))
-                }
-              />
+
+              {/* Plain-language explanation */}
+              <Box
+                sx={{
+                  mt: 2,
+                  p: 1.75,
+                  borderRadius: 2,
+                  bgcolor: "rgba(11, 31, 58, 0.04)",
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" },
+                  gap: 1.5,
+                }}
+              >
+                <Box>
+                  <Typography sx={{ fontSize: "0.74rem", fontWeight: 800, color: HOME.navyDeep, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    1. How it is calculated
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mt: 0.35, lineHeight: 1.45 }}>
+                    <strong>1.5%</strong> of your declared goods value, with a <strong>KES 500</strong> minimum and <strong>KES 2,000,000</strong> max cover.
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: "0.74rem", fontWeight: 800, color: HOME.navyDeep, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    2. What is covered
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mt: 0.35, lineHeight: 1.45 }}>
+                    Accidental <strong>damage</strong> or <strong>loss</strong> during transit. Added to your booking total so you pay once via M-Pesa.
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: "0.74rem", fontWeight: 800, color: HOME.navyDeep, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    3. How claims work
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mt: 0.35, lineHeight: 1.45 }}>
+                    Open <strong>My deliveries → Report a problem</strong>. After admin review, approved claims are capped at your insured value.
+                  </Typography>
+                </Box>
+              </Box>
+
+              {insurance.on ? (
+                <Box sx={{ mt: 2 }}>
+                  <TextField
+                    label="Declared value of your goods (KES)"
+                    placeholder="e.g. 100000"
+                    value={insurance.value}
+                    onChange={(e) =>
+                      setInsurance((i) => ({ ...i, value: e.target.value.replace(/\D/g, "").slice(0, 9) }))
+                    }
+                    inputProps={{ inputMode: "numeric" }}
+                    fullWidth
+                  />
+
+                  {(() => {
+                    const val = Number(insurance.value || 0);
+                    if (!val) {
+                      return (
+                        <Box sx={{ mt: 1.25, p: 1.5, borderRadius: 2, border: `1px dashed ${HOME.border}`, bgcolor: "#fff" }}>
+                          <Typography sx={{ fontSize: "0.76rem", fontWeight: 700, color: HOME.navyDeep, mb: 0.5 }}>
+                            Quick examples:
+                          </Typography>
+                          <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 0.5, sm: 2 }}>
+                            <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
+                              KES 20,000 → <strong>KES 500</strong> (min)
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
+                              KES 100,000 → <strong>KES 1,500</strong>
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
+                              KES 500,000 → <strong>KES 7,500</strong>
+                            </Typography>
+                          </Stack>
+                        </Box>
+                      );
+                    }
+                    if (val > 2000000) {
+                      return (
+                        <Typography sx={{ mt: 1, fontSize: "0.82rem", fontWeight: 700, color: "#c62828" }}>
+                          Maximum insured value is KES 2,000,000. Enter a lower value to continue.
+                        </Typography>
+                      );
+                    }
+                    const rawPct = Math.round(val * 0.015 * 100) / 100;
+                    const minApplied = rawPct < 500;
+                    const premium = minApplied ? 500 : rawPct;
+                    return (
+                      <Box
+                        sx={{
+                          mt: 1.5,
+                          p: 1.75,
+                          borderRadius: 2,
+                          bgcolor: "#fff",
+                          border: `1px solid ${HOME.border}`,
+                        }}
+                      >
+                        <Typography sx={{ fontSize: "0.76rem", fontWeight: 800, color: HOME.navyDeep, mb: 0.75, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                          Live premium calculation
+                        </Typography>
+                        <Stack spacing={0.5}>
+                          <Stack direction="row" justifyContent="space-between">
+                            <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted }}>
+                              1.5% × KES {val.toLocaleString()}
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.82rem", fontWeight: 700, color: HOME.navyDeep }}>
+                              KES {rawPct.toLocaleString()}
+                            </Typography>
+                          </Stack>
+                          {minApplied ? (
+                            <Stack direction="row" justifyContent="space-between">
+                              <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted }}>
+                                Minimum premium rule
+                              </Typography>
+                              <Typography sx={{ fontSize: "0.82rem", fontWeight: 700, color: HOME.gold }}>
+                                KES 500 applied
+                              </Typography>
+                            </Stack>
+                          ) : null}
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            sx={{ pt: 0.75, mt: 0.5, borderTop: `1px solid ${HOME.border}` }}
+                          >
+                            <Typography sx={{ fontSize: "0.86rem", fontWeight: 800, color: HOME.navyDeep }}>
+                              Premium added to booking
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.92rem", fontWeight: 900, color: HOME.navyDeep }}>
+                              KES {premium.toLocaleString()}
+                            </Typography>
+                          </Stack>
+                          <Stack direction="row" justifyContent="space-between">
+                            <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
+                              Maximum claim payout
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.8rem", fontWeight: 700, color: "#2e7d32" }}>
+                              Up to KES {val.toLocaleString()}
+                            </Typography>
+                          </Stack>
+                        </Stack>
+                      </Box>
+                    );
+                  })()}
+                </Box>
+              ) : null}
             </Box>
           </Stack>
         </Box>
@@ -1506,21 +1514,157 @@ export default function CustomerBook() {
                         {Number(m.rate_per_km).toFixed(2)} KES/km
                         {m.available_now ? " · Available now" : ""}
                       </Typography>
-                      <Typography
-                        sx={{
-                          mt: 1,
-                          fontFamily: HOME.fontDisplay,
-                          fontWeight: 800,
-                          fontSize: "1.45rem",
-                          color: HOME.gold,
-                          letterSpacing: "-0.02em",
-                        }}
-                      >
-                        KES{" "}
-                        {Number(
-                          m.total_amount_with_fees ?? m.total_amount
-                        ).toLocaleString()}
-                      </Typography>
+                      {(() => {
+                        const b = m.pricing_breakdown || {};
+                        const baseTotal = Number(m.total_amount_with_fees ?? m.total_amount ?? 0);
+                        const rawQuote = Number(m.total_amount ?? baseTotal);
+                        const platformFee = Math.max(0, Math.round((baseTotal - rawQuote) * 100) / 100);
+                        const insVal = insurance.on ? Number(insurance.value || 0) : 0;
+                        const insPremium =
+                          insVal > 0 && insVal <= 2000000
+                            ? Math.round(Math.max(insVal * 0.015, 500) * 100) / 100
+                            : 0;
+                        const grandTotal = Math.round((baseTotal + insPremium) * 100) / 100;
+
+                        const rows = [];
+                        if (b.distance_km != null && b.distance_charge != null) {
+                          rows.push({
+                            label: `Distance (${Number(b.distance_km).toFixed(1)} km × KES ${Number(b.rate_per_km ?? m.rate_per_km).toFixed(2)}/km)`,
+                            amount: Number(b.distance_charge),
+                          });
+                        }
+                        if (Number(b.fuel_surcharge_per_km) > 0) {
+                          rows.push({
+                            label: `Includes fuel adjustment (KES ${Number(b.fuel_surcharge_per_km).toFixed(2)}/km)`,
+                            note: true,
+                          });
+                        }
+                        if (Number(b.loading_fee) > 0) {
+                          rows.push({ label: "Loading fee", amount: Number(b.loading_fee) });
+                        }
+                        if (Number(b.offloading_fee) > 0) {
+                          rows.push({ label: "Offloading fee", amount: Number(b.offloading_fee) });
+                        }
+                        if (Number(b.driver_cost_per_trip) > 0) {
+                          rows.push({ label: "Driver trip fee", amount: Number(b.driver_cost_per_trip) });
+                        }
+                        if (Number(b.tolls) > 0) {
+                          rows.push({ label: "Tolls", amount: Number(b.tolls) });
+                        }
+                        const otherExtras =
+                          Math.round(
+                            (Number(b.extras || 0) - Number(b.driver_cost_per_trip || 0)) * 100
+                          ) / 100;
+                        if (otherExtras > 0) {
+                          rows.push({ label: "Other fees", amount: otherExtras });
+                        }
+                        if (
+                          Number(b.min_trip_charge) > 0 &&
+                          Number(b.total) === Number(b.min_trip_charge) &&
+                          Number(b.distance_charge || 0) < Number(b.min_trip_charge)
+                        ) {
+                          rows.push({
+                            label: `Minimum trip charge applied (KES ${Number(b.min_trip_charge).toLocaleString()})`,
+                            note: true,
+                          });
+                        }
+                        if (platformFee > 0) {
+                          rows.push({ label: "Service & platform fee", amount: platformFee });
+                        }
+                        if (insPremium > 0) {
+                          rows.push({
+                            label: `Cargo insurance (1.5% on KES ${insVal.toLocaleString()})`,
+                            amount: insPremium,
+                          });
+                        }
+
+                        return (
+                          <>
+                            <Typography
+                              sx={{
+                                mt: 1,
+                                fontFamily: HOME.fontDisplay,
+                                fontWeight: 800,
+                                fontSize: "1.45rem",
+                                color: HOME.gold,
+                                letterSpacing: "-0.02em",
+                              }}
+                            >
+                              KES {grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              {insPremium > 0 ? (
+                                <Box
+                                  component="span"
+                                  sx={{ ml: 1, fontSize: "0.75rem", fontWeight: 700, color: "#2e7d32" }}
+                                >
+                                  incl. insurance
+                                </Box>
+                              ) : null}
+                            </Typography>
+
+                            {rows.length > 0 ? (
+                              <Box
+                                sx={{
+                                  mt: 1.25,
+                                  p: 1.25,
+                                  borderRadius: 2,
+                                  bgcolor: "rgba(11,31,58,0.035)",
+                                  border: `1px solid ${HOME.border}`,
+                                  maxWidth: 460,
+                                }}
+                              >
+                                <Typography
+                                  sx={{
+                                    fontSize: "0.68rem",
+                                    fontWeight: 800,
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.05em",
+                                    color: HOME.inkSoft,
+                                    mb: 0.6,
+                                  }}
+                                >
+                                  Price breakdown (VAT included)
+                                </Typography>
+                                <Stack spacing={0.35}>
+                                  {rows.map((row, rIdx) => (
+                                    <Stack
+                                      key={`${row.label}-${rIdx}`}
+                                      direction="row"
+                                      justifyContent="space-between"
+                                      spacing={1.5}
+                                    >
+                                      <Typography
+                                        sx={{
+                                          fontSize: row.note ? "0.73rem" : "0.78rem",
+                                          fontStyle: row.note ? "italic" : "normal",
+                                          color: row.note ? HOME.inkSoft : HOME.inkMuted,
+                                        }}
+                                      >
+                                        {row.label}
+                                      </Typography>
+                                      {row.amount != null ? (
+                                        <Typography
+                                          sx={{
+                                            fontSize: "0.78rem",
+                                            fontWeight: 700,
+                                            color: HOME.navyDeep,
+                                            whiteSpace: "nowrap",
+                                          }}
+                                        >
+                                          KES{" "}
+                                          {row.amount.toLocaleString(undefined, {
+                                            minimumFractionDigits: 2,
+                                            maximumFractionDigits: 2,
+                                          })}
+                                        </Typography>
+                                      ) : null}
+                                    </Stack>
+                                  ))}
+                                </Stack>
+                              </Box>
+                            ) : null}
+                          </>
+                        );
+                      })()}
                     </Box>
                     <Button
                       variant="contained"
@@ -1582,15 +1726,15 @@ export default function CustomerBook() {
               color: HOME.navyDeep,
             }}
           >
-            {form.item_name
-              ? `${form.item_name}${displayWeight ? ` · ${displayWeight} kg` : ""}`
-              : "Select cargo to begin"}
+            {cargoLabel
+              ? `${cargoLabel}${displayWeight ? ` · ${displayWeight} kg` : ""}`
+              : "Describe your cargo to begin"}
           </Typography>
           <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
             {weightReady && stepDone.route
               ? "Ready — find vehicles near you"
-              : !form.item_name
-                ? "Step 1: choose what you are moving"
+              : !cargoLabel
+                ? "Step 1: describe what you are moving"
                 : !weightReady
                   ? "Confirm weight to unlock quotes"
                   : "Add pickup & delivery"}
@@ -1599,7 +1743,7 @@ export default function CustomerBook() {
         <Button
           variant="contained"
           size="large"
-          disabled={busy || !weightReady || !form.item_name.trim()}
+          disabled={busy || !weightReady || !cargoLabel}
           onClick={runMatch}
           startIcon={
             busy ? (
@@ -1631,8 +1775,8 @@ export default function CustomerBook() {
         >
           {busy
             ? "Matching…"
-            : !form.item_name.trim()
-              ? "Select goods"
+              : !cargoLabel
+              ? "Describe cargo"
               : !weightReady
                 ? "Price pending"
                 : "Match & quote"}
