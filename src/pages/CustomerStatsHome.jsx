@@ -8,14 +8,11 @@ import {
   Card,
   Chip,
   CircularProgress,
-  IconButton,
   LinearProgress,
   Stack,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { BarChart } from "@mui/x-charts/BarChart";
-import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import VerifiedUserRoundedIcon from "@mui/icons-material/VerifiedUserRounded";
@@ -24,8 +21,22 @@ import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import RequestQuoteRoundedIcon from "@mui/icons-material/RequestQuoteRounded";
 import MapRoundedIcon from "@mui/icons-material/MapRounded";
-import { api } from "../services/api";
-import { HOME } from "../components/Home/homePalette";
+import { HOME } from "../components/Home/homeShared";
+
+async function apiFetch(path) {
+  const token = localStorage.getItem("token");
+  const res = await fetch(path, {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    throw new Error(data.message || "Request failed");
+  }
+  return data;
+}
 
 const kes = (v) =>
   `KES ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
@@ -160,20 +171,17 @@ export default function CustomerStatsHome() {
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const loadStats = useCallback(async (manual = false) => {
-    if (manual) setRefreshing(true);
+  const loadStats = useCallback(async () => {
     try {
-      const res = await api("/api/bookings/me/stats");
+      const res = await apiFetch("/api/bookings/me/stats");
       setData(res.data || null);
       setError("");
     } catch (err) {
       setError(err.message || "Could not load your shipping summary");
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -191,9 +199,9 @@ export default function CustomerStatsHome() {
         width: "100%",
         minHeight: "100dvh",
         bgcolor: "#F4F7FB",
-        px: { xs: 2, sm: 3, md: 4 },
-        pt: { xs: 10, sm: 11 },
-        pb: 8,
+        px: { xs: 1, sm: 1.5, md: 2 },
+        pt: 1,
+        pb: 3,
         boxSizing: "border-box",
       }}
     >
@@ -201,8 +209,8 @@ export default function CustomerStatsHome() {
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
         <Box
           sx={{
-            mb: 3,
-            p: { xs: 2.5, sm: 3.25 },
+            mb: 2,
+            p: { xs: 2, sm: 2.5 },
             borderRadius: 4,
             color: "#fff",
             background: `linear-gradient(135deg, #071426 0%, ${HOME.navyDeep} 55%, #16355F 100%)`,
@@ -268,15 +276,6 @@ export default function CustomerStatsHome() {
               >
                 Live Map
               </Button>
-              <Tooltip title="Refresh stats">
-                <IconButton
-                  onClick={() => loadStats(true)}
-                  disabled={refreshing}
-                  sx={{ color: "#fff", bgcolor: "rgba(255,255,255,0.12)", "&:hover": { bgcolor: "rgba(255,255,255,0.2)" } }}
-                >
-                  <RefreshRoundedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
             </Stack>
           </Stack>
         </Box>
@@ -314,7 +313,7 @@ export default function CustomerStatsHome() {
           <CircularProgress />
         </Box>
       ) : (
-        <Stack spacing={3}>
+        <Stack spacing={2}>
           {/* KPI Grid */}
           <Box
             sx={{
@@ -324,7 +323,7 @@ export default function CustomerStatsHome() {
                 sm: "repeat(2, minmax(0, 1fr))",
                 lg: "repeat(3, minmax(0, 1fr))",
               },
-              gap: 2.25,
+              gap: 1.75,
             }}
           >
             <KpiCard
