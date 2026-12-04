@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Typography, Box, Button, Stack, useMediaQuery, useTheme } from "@mui/material";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
@@ -11,7 +11,9 @@ import { useNavigate } from "react-router-dom";
 import { BRAND } from "../../brand";
 import { HOME } from "./homeShared";
 
-const HERO_VIDEO_SRC = "/videos/lodit-services-overview.mp4";
+const HERO_VIDEO_DESKTOP_SRC = "/videos/lodit-hero-desktop.mp4";
+const HERO_VIDEO_MOBILE_SRC = "/videos/lodit-hero-mobile.mp4";
+const HERO_VIDEO_FALLBACK_SRC = "/videos/lodit-services-overview.mp4";
 const HERO_VIDEO_ALT =
   "LODIT logistics services overview — marketplace booking, cargo intelligence, vehicle matching, pricing, delivery, fleet tools, enterprise logistics, and analytics";
 
@@ -94,12 +96,21 @@ const secondaryCtaSx = {
   },
 };
 
-function HeroVideo() {
+function HeroVideo({ isDesktop }) {
   const videoRef = useRef(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const saveData =
+    typeof navigator !== "undefined" && Boolean(navigator.connection?.saveData);
+  const preferredSrc = isDesktop ? HERO_VIDEO_DESKTOP_SRC : HERO_VIDEO_MOBILE_SRC;
 
   useEffect(() => {
+    if (saveData) return undefined;
     const video = videoRef.current;
     if (!video) return undefined;
+
+    const handlePlaying = () => {
+      setVideoReady(true);
+    };
 
     const tryPlay = () => {
       const playPromise = video.play();
@@ -109,14 +120,14 @@ function HeroVideo() {
     if (video.readyState >= 2) tryPlay();
     video.addEventListener("loadeddata", tryPlay);
     video.addEventListener("canplay", tryPlay);
-    video.addEventListener("canplaythrough", tryPlay);
+    video.addEventListener("playing", handlePlaying);
 
     return () => {
       video.removeEventListener("loadeddata", tryPlay);
       video.removeEventListener("canplay", tryPlay);
-      video.removeEventListener("canplaythrough", tryPlay);
+      video.removeEventListener("playing", handlePlaying);
     };
-  }, []);
+  }, [preferredSrc, saveData]);
 
   return (
     <Box
@@ -126,26 +137,33 @@ function HeroVideo() {
         bgcolor: BRAND.navyDeep,
       }}
     >
-      <Box
-        component="video"
-        ref={videoRef}
-        src={HERO_VIDEO_SRC}
-        muted
-        loop
-        playsInline
-        autoPlay
-        preload="auto"
-        aria-label={HERO_VIDEO_ALT}
-        sx={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          objectPosition: "center",
-          display: "block",
-        }}
-      />
+      {!saveData ? (
+        <Box
+          component="video"
+          ref={videoRef}
+          key={preferredSrc}
+          muted
+          loop
+          playsInline
+          autoPlay
+          preload="metadata"
+          aria-label={HERO_VIDEO_ALT}
+          sx={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: "center",
+            display: "block",
+            opacity: videoReady ? 1 : 0,
+            transition: "opacity 0.35s ease",
+          }}
+        >
+          <source src={preferredSrc} type="video/mp4" />
+          <source src={HERO_VIDEO_FALLBACK_SRC} type="video/mp4" />
+        </Box>
+      ) : null}
     </Box>
   );
 }
@@ -207,9 +225,9 @@ function HeroDesktopCurvedSplit({ children }) {
       <Box
         sx={{
           position: "absolute",
-          top: 32,
+          top: 0,
           right: 0,
-          bottom: 32,
+          bottom: 0,
           left: "47%",
           borderRadius: "100% 0 0 100%",
           overflow: "hidden",
@@ -416,7 +434,6 @@ export default function HeroSection() {
       sx={{
         position: "relative",
         width: "100%",
-        marginTop: "-80px",
         bgcolor: "#fff",
         height: { xs: "auto", md: "100vh" },
         minHeight: { xs: "100svh", md: "100vh" },
@@ -443,7 +460,7 @@ export default function HeroSection() {
       >
         {isDesktop ? (
           <HeroDesktopCurvedSplit>
-            <HeroVideo />
+            <HeroVideo isDesktop />
           </HeroDesktopCurvedSplit>
         ) : null}
 
@@ -589,7 +606,7 @@ export default function HeroSection() {
                   bgcolor: BRAND.navyDeep,
                 }}
               >
-                <HeroVideo />
+                <HeroVideo isDesktop={false} />
               </Box>
             </Box>
           ) : null}

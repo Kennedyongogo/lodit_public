@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Box,
   Typography,
@@ -860,7 +860,21 @@ export default function MarketplaceLogin() {
               textOverflow: "ellipsis",
             }}
           >
-            LODIT Logistics
+            By continuing, you agree to LODIT&apos;s{" "}
+            <Box
+              component={RouterLink}
+              to="/privacy"
+              state={{ from: location.pathname + location.search }}
+              sx={{
+                color: HOME.gold,
+                fontWeight: 700,
+                textDecoration: "none",
+                "&:hover": { textDecoration: "underline" },
+              }}
+            >
+              Privacy Policy
+            </Box>
+            .
           </Typography>
           <Typography
             sx={{

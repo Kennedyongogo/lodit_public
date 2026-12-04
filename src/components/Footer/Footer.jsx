@@ -35,6 +35,7 @@ const FOOTER_LINKS = [
   { label: "Home", path: "/" },
   { label: "Services", path: "/", sectionId: "services" },
   { label: "About Us", path: "/about-us" },
+  { label: "Privacy Policy", path: "/privacy" },
   { label: "Login", path: "/login" },
 ];
 

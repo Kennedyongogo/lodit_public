@@ -62,7 +62,7 @@ export default function PublicHeader() {
         color: BRAND.gold,
       },
       {
-        label: "About Us",
+        label: "Lodit",
         icon: <Groups />,
         route: "/about-us",
         color: BRAND.gold,
@@ -279,9 +279,7 @@ export default function PublicHeader() {
               : (location.pathname === "/") && isAtTop
                 ? "transparent"
                 : BRAND.surface,
-          backgroundImage: isSplitHeroHeader
-            ? `linear-gradient(90deg, #ffffff 0%, #ffffff 44%, ${BRAND.navy} 56%, ${BRAND.navy} 100%)`
-            : "none",
+          backgroundImage: "none",
           backdropFilter:
             (location.pathname === "/") && isAtTop ? "none" : "blur(12px)",
           boxShadow:
@@ -376,12 +374,12 @@ export default function PublicHeader() {
                   <Typography
                     component="span"
                     sx={{
-                      fontFamily: '"Inter", system-ui, -apple-system, sans-serif',
+                      fontFamily: '"Rockwell", "Rockwell Nova", Georgia, serif',
                       fontSize: { xs: "0.78rem", sm: "0.88rem", md: "0.95rem", lg: "1.05rem" },
                       fontWeight: 800,
                       lineHeight: 1.15,
-                      letterSpacing: "0.06em",
-                      textTransform: "uppercase",
+                      letterSpacing: "0.02em",
+                      textTransform: "none",
                       color: brandOnWhiteSide
                         ? BRAND.navy
                         : (isHeaderTransparent && isHeaderVisible) || (!scrolled && isHomePage)
@@ -395,7 +393,7 @@ export default function PublicHeader() {
                       minWidth: 0,
                     }}
                   >
-                    {BRAND.name}
+                    Lodit
                   </Typography>
                 </Box>
               </Fade>
@@ -434,14 +432,17 @@ export default function PublicHeader() {
                           color:
                             isActiveItem && location.pathname !== "/"
                               ? item.color
-                              : navLinkColor,
+                              : isSplitHeroHeader && item.route === "/about-us"
+                                ? "#ffffff"
+                                : navLinkColor,
+                        fontFamily: '"Rockwell", "Rockwell Nova", Georgia, serif',
                         fontSize: "clamp(0.7rem, 0.9vw + 0.5rem, 0.975rem)",
                         fontWeight:
                           isActiveItem && location.pathname !== "/" ? 700 : 600,
                         px: { md: 1, lg: 1.5, xl: 2 },
                         py: { md: 0.9, lg: 1, xl: 1.2 },
                         borderRadius: "25px",
-                        textTransform: "uppercase",
+                        textTransform: "none",
                         transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
                         position: "relative",
                         overflow: "hidden",
@@ -491,7 +492,7 @@ export default function PublicHeader() {
                           width: "60%",
                           height: "3px",
                           backgroundColor:
-                            location.pathname === "/" ? "white" : item.color,
+                            isSplitHeroHeader && item.route === "/about-us" ? "white" : item.color,
                           borderRadius: "2px 2px 0 0",
                           transition: "all 0.3s ease-out",
                           zIndex: 1,
@@ -506,7 +507,7 @@ export default function PublicHeader() {
                                 transform: "translateX(-50%)",
                                 width: "60%",
                                 height: "3px",
-                                backgroundColor: "white",
+                                backgroundColor: isSplitHeroHeader && item.route === "/about-us" ? "white" : item.color,
                                 borderRadius: "2px 2px 0 0",
                                 transition: "opacity 0.3s ease-out",
                                 opacity: 1,
@@ -558,20 +559,27 @@ export default function PublicHeader() {
                   })
                 }
                 sx={{
-                  px: 2.75,
-                  py: 1.15,
-                  fontSize: "0.875rem",
+                  px: { md: 2.5, lg: 3 },
+                  py: 1.1,
+                  minWidth: 96,
+                  fontFamily: '"Rockwell", "Rockwell Nova", Georgia, serif',
+                  fontSize: "0.92rem",
                   fontWeight: 700,
-                  borderRadius: 2,
-                  background: `linear-gradient(145deg, ${BRAND.goldMuted}, ${BRAND.gold})`,
-                  color: BRAND.navyDeep,
+                  letterSpacing: "0.01em",
+                  borderRadius: "999px",
+                  background: isSplitHeroHeader
+                    ? `linear-gradient(145deg, ${BRAND.goldMuted} 0%, ${BRAND.gold} 100%)`
+                    : `linear-gradient(145deg, ${BRAND.goldMuted}, ${BRAND.gold})`,
+                  color: isSplitHeroHeader ? "#ffffff" : BRAND.navyDeep,
                   textTransform: "none",
-                  border: `1px solid rgba(255,255,255,0.35)`,
-                  boxShadow: "0 4px 14px rgba(12, 35, 64, 0.22)",
+                  border: "1px solid rgba(255,255,255,0.45)",
+                  boxShadow: isSplitHeroHeader
+                    ? "0 8px 22px rgba(241, 90, 34, 0.45)"
+                    : "0 4px 14px rgba(12, 35, 64, 0.22)",
                   transition: "all 0.3s ease",
                   "&:focus": {
                     outline: "none",
-                    boxShadow: "0 4px 14px rgba(12, 35, 64, 0.22)",
+                    boxShadow: "0 8px 22px rgba(241, 90, 34, 0.45)",
                   },
                   "&:focus-visible": {
                     outline: "none",
@@ -579,7 +587,7 @@ export default function PublicHeader() {
                   "&:hover": {
                     background: BRAND.goldMuted,
                     transform: "translateY(-2px)",
-                    boxShadow: "0 6px 18px rgba(12, 35, 64, 0.28)",
+                    boxShadow: "0 12px 28px rgba(241, 90, 34, 0.55)",
                   },
                 }}
               >
@@ -594,22 +602,27 @@ export default function PublicHeader() {
                   )
                 }
                 sx={{
-                  px: 2.2,
-                  py: 1.15,
-                  fontSize: "0.875rem",
+                  px: { md: 2.5, lg: 3 },
+                  py: 1.1,
+                  minWidth: 96,
+                  fontFamily: '"Rockwell", "Rockwell Nova", Georgia, serif',
+                  fontSize: "0.92rem",
                   fontWeight: 700,
-                  borderRadius: 2,
-                  color: BRAND.navyDeep,
-                  borderColor: BRAND.navyDeep,
+                  letterSpacing: "0.01em",
+                  borderRadius: "999px",
+                  color: isSplitHeroHeader ? "#ffffff" : BRAND.navyDeep,
+                  borderColor: isSplitHeroHeader ? "rgba(255,255,255,0.85)" : BRAND.navyDeep,
                   textTransform: "none",
                   borderWidth: 1.5,
-                  bgcolor: "rgba(255,255,255,0.88)",
+                  bgcolor: isSplitHeroHeader ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.88)",
+                  backdropFilter: isSplitHeroHeader ? "blur(6px)" : "none",
                   transition: "all 0.3s ease",
                   "&:hover": {
-                    borderColor: BRAND.gold,
-                    color: BRAND.gold,
-                    bgcolor: "#fff",
+                    borderColor: "#ffffff",
+                    color: BRAND.navy,
+                    bgcolor: "#ffffff",
                     transform: "translateY(-2px)",
+                    boxShadow: "0 10px 24px rgba(11, 31, 58, 0.25)",
                   },
                 }}
               >
@@ -624,7 +637,7 @@ export default function PublicHeader() {
                 sx={{
                   display: { xs: "flex", md: "none" },
                   marginLeft: "auto",
-                  color: "#ffffff",
+                  color: BRAND.navy,
                   transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
                   borderRadius: "12px",
                   backgroundColor: mobileMenuOpen
@@ -650,7 +663,7 @@ export default function PublicHeader() {
                 }}
                 onClick={() => setMobileMenuOpen(true)}
               >
-                <MenuIcon sx={{ fontSize: "1.8rem", color: "#ffffff" }} />
+                <MenuIcon sx={{ fontSize: "1.8rem", color: BRAND.navy }} />
               </IconButton>
             </Fade>
           </Box>
@@ -865,12 +878,14 @@ export default function PublicHeader() {
         </Box>
       </Drawer>
 
-      <Toolbar
-        sx={{
-          height: scrolled || location.pathname !== "/" ? "72px" : "80px",
-          transition: "height 0.4s ease",
-        }}
-      />
+      {location.pathname !== "/" ? (
+        <Toolbar
+          sx={{
+            minHeight: { xs: "56px", sm: "64px" },
+            height: { xs: "56px", sm: "64px" },
+          }}
+        />
+      ) : null}
 
     </>
   );

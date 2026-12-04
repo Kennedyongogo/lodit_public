@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -773,8 +774,9 @@ function DataCard() {
           <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted }}>
             Read how we use your information in the{" "}
             <Box
-              component="a"
-              href="/privacy"
+              component={RouterLink}
+              to="/privacy"
+              state={{ from: "/customer/deliveries" }}
               sx={{
                 color: HOME.gold,
                 fontWeight: 700,
@@ -800,9 +802,16 @@ function DataCard() {
             {error}
           </Alert>
         ) : null}
-        <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+            gap: 1.25,
+            width: "100%",
+          }}
+        >
           <Button
-            size="small"
+            fullWidth
             variant="outlined"
             startIcon={<DownloadRoundedIcon />}
             disabled={Boolean(busy)}
@@ -810,17 +819,25 @@ function DataCard() {
             sx={{
               textTransform: "none",
               fontWeight: 700,
-              borderRadius: "999px",
+              fontSize: "0.85rem",
+              borderRadius: 2.5,
+              py: 1.15,
               px: 2,
               color: HOME.navyDeep,
-              borderColor: "rgba(11, 31, 58, 0.22)",
-              "&:hover": { borderColor: HOME.navy, bgcolor: "rgba(11, 31, 58, 0.04)" },
+              bgcolor: "rgba(11, 31, 58, 0.04)",
+              borderColor: "rgba(11, 31, 58, 0.2)",
+              transition: "all 0.2s ease",
+              "&:hover": {
+                borderColor: HOME.navy,
+                bgcolor: "rgba(11, 31, 58, 0.09)",
+                transform: "translateY(-1px)",
+              },
             }}
           >
             {busy === "export" ? "Preparing…" : "Download my data"}
           </Button>
           <Button
-            size="small"
+            fullWidth
             variant="outlined"
             startIcon={<CheckCircleOutlineRoundedIcon />}
             disabled={Boolean(busy)}
@@ -828,17 +845,25 @@ function DataCard() {
             sx={{
               textTransform: "none",
               fontWeight: 700,
-              borderRadius: "999px",
+              fontSize: "0.85rem",
+              borderRadius: 2.5,
+              py: 1.15,
               px: 2,
-              color: HOME.navyDeep,
-              borderColor: "rgba(11, 31, 58, 0.22)",
-              "&:hover": { borderColor: HOME.navy, bgcolor: "rgba(11, 31, 58, 0.04)" },
+              color: "#15803d",
+              bgcolor: "rgba(22, 163, 74, 0.07)",
+              borderColor: "rgba(22, 163, 74, 0.3)",
+              transition: "all 0.2s ease",
+              "&:hover": {
+                borderColor: "#15803d",
+                bgcolor: "rgba(22, 163, 74, 0.14)",
+                transform: "translateY(-1px)",
+              },
             }}
           >
             I agree to the privacy policy
           </Button>
           <Button
-            size="small"
+            fullWidth
             color="error"
             variant="outlined"
             startIcon={<DeleteOutlineRoundedIcon />}
@@ -847,15 +872,23 @@ function DataCard() {
             sx={{
               textTransform: "none",
               fontWeight: 700,
-              borderRadius: "999px",
+              fontSize: "0.85rem",
+              borderRadius: 2.5,
+              py: 1.15,
               px: 2,
-              borderColor: "rgba(198, 40, 40, 0.35)",
-              "&:hover": { borderColor: "#c62828", bgcolor: "rgba(198, 40, 40, 0.05)" },
+              bgcolor: "rgba(198, 40, 40, 0.05)",
+              borderColor: "rgba(198, 40, 40, 0.32)",
+              transition: "all 0.2s ease",
+              "&:hover": {
+                borderColor: "#c62828",
+                bgcolor: "rgba(198, 40, 40, 0.12)",
+                transform: "translateY(-1px)",
+              },
             }}
           >
             Request account deletion
           </Button>
-        </Stack>
+        </Box>
       </Box>
     </Card>
   );

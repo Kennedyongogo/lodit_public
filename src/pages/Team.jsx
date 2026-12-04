@@ -72,26 +72,6 @@ function Hero({ slideIndex, onSelectSlide, imageUrls, onServices, onStart }) {
               "linear-gradient(180deg, rgba(6,20,40,0.18) 0%, rgba(6,20,40,0.12) 45%, rgba(6,20,40,0.55) 100%)",
           }}
         />
-        <Stack direction="row" spacing={0.75} sx={{ position: "absolute", bottom: 18, left: 18 }}>
-          {imageUrls.map((_, i) => (
-            <Box
-              key={`dot-${i}`}
-              component="button"
-              type="button"
-              aria-label={`Hero slide ${i + 1}`}
-              onClick={() => onSelectSlide(i)}
-              sx={{
-                width: slideIndex === i ? 28 : 8,
-                height: 8,
-                border: "none",
-                borderRadius: "999px",
-                p: 0,
-                cursor: "pointer",
-                bgcolor: slideIndex === i ? HOME.gold : "rgba(255,255,255,0.5)",
-              }}
-            />
-          ))}
-        </Stack>
       </Box>
 
       <Box

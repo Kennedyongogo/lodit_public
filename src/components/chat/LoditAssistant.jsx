@@ -150,6 +150,9 @@ export default function LoditAssistant({ guest = false }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  // Optimistic handoff: flips the header to the support agent as soon as
+  // "Speak to Lewis" is clicked, before the server confirms the status change.
+  const [handoffRequested, setHandoffRequested] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [unread, setUnread] = useState(0);
@@ -249,13 +252,25 @@ export default function LoditAssistant({ guest = false }) {
     } catch (err) {
       setError(err.message);
       setDraft(content);
+      if (content === "Speak to Lewis") setHandoffRequested(false);
     } finally {
       setSending(false);
     }
   };
 
   const status = conversation?.status || "bot_active";
-  const humanTakingOver = status === "human_active" || status === "waiting_for_human";
+  const serverHandoff = status === "human_active" || status === "waiting_for_human";
+  const humanTakingOver = handoffRequested || serverHandoff;
+  const displayStatus = serverHandoff
+    ? status
+    : handoffRequested
+      ? "waiting_for_human"
+      : status;
+
+  const requestSpeakToLewis = () => {
+    setHandoffRequested(true);
+    send("Speak to Lewis");
+  };
 
   return (
     <>
@@ -356,11 +371,11 @@ export default function LoditAssistant({ guest = false }) {
                       borderRadius: "50%",
                       display: "grid",
                       placeItems: "center",
-                      bgcolor: humanTakingOver ? GOLD : "rgba(255,255,255,0.14)",
+                      bgcolor: serverHandoff ? GOLD : "rgba(255,255,255,0.14)",
                       flexShrink: 0,
                     }}
                   >
-                    {humanTakingOver ? <SupportAgentRoundedIcon /> : <SmartToyRoundedIcon />}
+                    {serverHandoff ? <SupportAgentRoundedIcon /> : <SmartToyRoundedIcon />}
                   </Box>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontWeight: 800, fontSize: "0.98rem", lineHeight: 1.2 }}>
@@ -372,11 +387,13 @@ export default function LoditAssistant({ guest = false }) {
                           width: 7,
                           height: 7,
                           borderRadius: "50%",
-                          bgcolor: status === "waiting_for_human" ? "#fbbf24" : GREEN,
+                              bgcolor: displayStatus === "waiting_for_human" ? "#fbbf24" : GREEN,
                         }}
                       />
                       <Typography sx={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.78)" }} noWrap>
-                        {STATUS_TEXT[status] || STATUS_TEXT.bot_active}
+                        {handoffRequested && !serverHandoff
+                          ? "Type your inquiry for Lewis…"
+                          : STATUS_TEXT[displayStatus] || STATUS_TEXT.bot_active}
                       </Typography>
                     </Stack>
                   </Box>
@@ -460,8 +477,10 @@ export default function LoditAssistant({ guest = false }) {
                     maxRows={4}
                     size="small"
                     placeholder={
-                      status === "waiting_for_human"
+                      serverHandoff
                         ? "Type a message for our support team…"
+                        : handoffRequested
+                          ? "Type your inquiry for Lewis…"
                         : "Type your question…"
                     }
                     value={draft}
@@ -493,16 +512,16 @@ export default function LoditAssistant({ guest = false }) {
                     <SendRoundedIcon fontSize="small" />
                   </IconButton>
                 </Stack>
-                {!humanTakingOver ? (
+                {!serverHandoff ? (
                   <Stack direction="row" justifyContent="center" sx={{ mt: 0.75 }}>
                     <Button
                       size="small"
                       startIcon={<PersonRoundedIcon fontSize="small" />}
-                      onClick={() => send("Talk to a human")}
+                      onClick={handoffRequested ? () => setHandoffRequested(false) : requestSpeakToLewis}
                       disabled={sending}
                       sx={{ textTransform: "none", fontWeight: 700, color: GOLD, fontSize: "0.76rem" }}
                     >
-                      Talk to a human
+                      {handoffRequested ? "Speak to LODIT Assistant" : "Speak to Lewis"}
                     </Button>
                   </Stack>
                 ) : null}
