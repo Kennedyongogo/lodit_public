@@ -270,6 +270,15 @@ export default function DriverHome() {
   const [hasCost, setHasCost] = useState(false);
   const [hasImage, setHasImage] = useState(false);
   const [hasDocuments, setHasDocuments] = useState(false);
+  const [setupComplete, setSetupComplete] = useState(() =>
+    Boolean(user?.driver_verified || user?.driver_onboarding_complete || user?.has_driver_profile)
+  );
+  const [verificationStatus, setVerificationStatus] = useState(() =>
+    user?.verification_status || (user?.driver_verified ? "verified" : "pending")
+  );
+  const [canReceiveJobs, setCanReceiveJobs] = useState(() =>
+    Boolean(user?.driver_verified || user?.verification_status === "verified")
+  );
   const [mapBase, setMapBase] = useState("osm");
   const [vehicleKind, setVehicleKind] = useState("van");
 
@@ -298,6 +307,9 @@ export default function DriverHome() {
       setHasCost(false);
       setHasImage(false);
       setHasDocuments(false);
+      setSetupComplete(false);
+      setVerificationStatus("pending");
+      setCanReceiveJobs(false);
       setProfileError("");
       return;
     }
@@ -307,6 +319,7 @@ export default function DriverHome() {
     }
 
     const bundle = data.data;
+    const setup = data.setup || {};
     const profile = bundle?.driver_profile;
     const transporter = bundle?.owned_transporters?.[0];
     const vehicles =
@@ -335,8 +348,16 @@ export default function DriverHome() {
     setHasCost(Boolean(withCost));
     setHasImage(withImage);
     setHasDocuments(withDocs);
+    setSetupComplete(Boolean(setup.setup_complete));
+    setVerificationStatus(setup.verification_status || profile?.verification_status || "pending");
+    setCanReceiveJobs(Boolean(setup.driver_verified || setup.verification_status === "verified"));
     setProfileError("");
 
+    const nextStatus =
+      setup.verification_status || profile?.verification_status || "pending";
+    const nextVerified = Boolean(
+      setup.driver_verified || nextStatus === "verified"
+    );
     setUser((prev) => {
       const nextUser = {
         ...prev,
@@ -344,6 +365,8 @@ export default function DriverHome() {
         profile_image_url: bundle?.profile_image_url || prev?.profile_image_url || null,
         has_driver_profile: Boolean(profile),
         driver_onboarding_complete: Boolean(profile?.license_number),
+        verification_status: nextStatus,
+        driver_verified: nextVerified,
       };
       localStorage.setItem("user", JSON.stringify(nextUser));
       window.dispatchEvent(new Event("lodit-auth-user"));
@@ -574,6 +597,139 @@ export default function DriverHome() {
           </>
         ) : (
           <>
+            <Box
+              sx={{
+                width: "100%",
+                minWidth: 0,
+                p: { xs: 1.75, sm: 2.15 },
+                borderRadius: 3.5,
+                color: "#fff",
+                background:
+                  verificationStatus === "rejected"
+                    ? "linear-gradient(135deg, #4C0519 0%, #7F1D1D 55%, #991B1B 100%)"
+                    : `linear-gradient(135deg, #071426 0%, ${HOME.navyDeep} 48%, #1A3A63 100%)`,
+                border: "1px solid rgba(255,255,255,0.1)",
+                boxShadow: "0 12px 28px rgba(7, 20, 38, 0.12)",
+                position: "relative",
+                overflow: "hidden",
+                "&::before": {
+                  content: '""',
+                  position: "absolute",
+                  inset: 0,
+                  background:
+                    "radial-gradient(ellipse 60% 70% at 100% 0%, rgba(241,90,34,0.22) 0%, transparent 55%)",
+                  pointerEvents: "none",
+                },
+              }}
+            >
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.75}
+                justifyContent="space-between"
+                alignItems={{ xs: "stretch", sm: "center" }}
+                sx={{ position: "relative", zIndex: 1 }}
+              >
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography
+                    sx={{
+                      fontSize: "0.66rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.12em",
+                      textTransform: "uppercase",
+                      color: "rgba(255,255,255,0.62)",
+                      mb: 0.5,
+                    }}
+                  >
+                    {canReceiveJobs
+                      ? "Ready for jobs"
+                      : verificationStatus === "rejected"
+                        ? "Action needed"
+                        : setupComplete
+                          ? "Awaiting verification"
+                          : "Path to your first job"}
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: { xs: "1.05rem", sm: "1.15rem" },
+                      letterSpacing: "-0.02em",
+                      lineHeight: 1.25,
+                      mb: 0.45,
+                    }}
+                  >
+                    {canReceiveJobs
+                      ? "You are verified and can receive job offers"
+                      : verificationStatus === "rejected"
+                        ? "Update your setup, then wait for another review"
+                        : setupComplete
+                          ? "Setup complete — admin must verify you before jobs"
+                          : "Finish setup → get verified → then receive jobs"}
+                  </Typography>
+                  <Typography
+                    sx={{
+                      color: "rgba(255,255,255,0.76)",
+                      fontSize: "0.84rem",
+                      lineHeight: 1.45,
+                      maxWidth: 640,
+                    }}
+                  >
+                    {canReceiveJobs
+                      ? "Stay online with live GPS so customers can match you on the map."
+                      : verificationStatus === "rejected"
+                        ? "Fix the rejected details in driver setup so admin can approve your account."
+                        : setupComplete
+                          ? "Once verified, you appear on the customer map and can start getting deliveries."
+                          : `Complete the remaining setup steps (${doneCount}/${steps.length} done). After admin verification, you can get jobs.`}
+                  </Typography>
+                </Box>
+                {!canReceiveJobs ? (
+                  <Button
+                    variant="contained"
+                    endIcon={<ArrowForwardRoundedIcon />}
+                    onClick={() =>
+                      navigate("/driver/setup", {
+                        state: { from: "home" },
+                      })
+                    }
+                    sx={{
+                      alignSelf: { xs: "stretch", sm: "center" },
+                      flexShrink: 0,
+                      bgcolor: HOME.gold,
+                      color: "#fff",
+                      fontWeight: 800,
+                      textTransform: "none",
+                      borderRadius: 2.5,
+                      px: 2,
+                      py: 1.05,
+                      "&:hover": { bgcolor: "#d94e1a" },
+                    }}
+                  >
+                    {setupComplete ? "Review setup" : "Continue setup"}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="contained"
+                    endIcon={<ArrowForwardRoundedIcon />}
+                    onClick={() => navigate("/driver/jobs")}
+                    sx={{
+                      alignSelf: { xs: "stretch", sm: "center" },
+                      flexShrink: 0,
+                      bgcolor: HOME.gold,
+                      color: "#fff",
+                      fontWeight: 800,
+                      textTransform: "none",
+                      borderRadius: 2.5,
+                      px: 2,
+                      py: 1.05,
+                      "&:hover": { bgcolor: "#d94e1a" },
+                    }}
+                  >
+                    View jobs
+                  </Button>
+                )}
+              </Stack>
+            </Box>
+
             <Box
               sx={{
                 width: "100%",

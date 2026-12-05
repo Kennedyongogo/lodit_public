@@ -40,7 +40,8 @@ export default function useDriverJobs({ enabled = true, onNewOffer } = {}) {
   useEffect(() => {
     if (!enabled) return undefined;
     refresh();
-    const poll = setInterval(refresh, 15000);
+    // Socket events drive most updates; poll is a slow safety net only.
+    const poll = setInterval(refresh, 30000);
 
     const socket = getRealtimeSocket();
     const onOffer = (offer) => {

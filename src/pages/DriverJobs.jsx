@@ -14,6 +14,12 @@ import { HOME } from "../components/Home/homeShared";
 import { DELIVERY_STATUS_LABEL } from "../components/driver/DeliveryActions";
 import useDriverJobs from "../hooks/useDriverJobs";
 import { getRealtimeSocket } from "../hooks/realtimeSocket";
+import {
+  fetchNotificationList,
+  readCachedNotificationList,
+  writeCachedNotificationList,
+  fetchNotificationBadge,
+} from "../hooks/notificationsApi";
 
 const radarPulse = keyframes`
   0% { transform: scale(0.75); opacity: 0.7; }
@@ -299,7 +305,9 @@ function RouteStops({ pickup, dropoff, horizontal = false }) {
 
 export default function DriverJobs() {
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState([]);
+  const [notifications, setNotifications] = useState(
+    () => readCachedNotificationList() || []
+  );
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -308,9 +316,10 @@ export default function DriverJobs() {
   const loadNotifications = useCallback(async () => {
     if (!localStorage.getItem("token")) return;
     try {
-      const res = await fetch("/api/notifications?no_cache=true", { headers: authHeaders() });
-      const body = await res.json().catch(() => ({}));
-      if (res.ok && body.success) setNotifications(body.data || []);
+      const rows = await fetchNotificationList({ limit: 40 });
+      setNotifications(rows);
+      // Keep header badge in sync without a second full jobs fetch.
+      void fetchNotificationBadge().catch(() => {});
     } catch {
       /* retry on next poll */
     }
@@ -322,12 +331,14 @@ export default function DriverJobs() {
 
   useEffect(() => {
     loadNotifications();
-    const poll = setInterval(loadNotifications, 30000);
+    const poll = setInterval(loadNotifications, 45000);
     const socket = getRealtimeSocket();
     socket?.on("job:update", loadNotifications);
+    socket?.on("job:offer", loadNotifications);
     return () => {
       clearInterval(poll);
       socket?.off("job:update", loadNotifications);
+      socket?.off("job:offer", loadNotifications);
     };
   }, [loadNotifications]);
 
@@ -366,18 +377,43 @@ export default function DriverJobs() {
   const markRead = async (note) => {
     if (note.read_at) return;
     try {
-      await fetch(`/api/notifications/${note.id}/read`, { method: "PATCH", headers: authHeaders() });
-      setNotifications((rows) =>
-        rows.map((r) => (r.id === note.id ? { ...r, read_at: new Date().toISOString() } : r))
-      );
+      await fetch(`/api/notifications/${note.id}/read`, {
+        method: "PATCH",
+        headers: authHeaders(),
+      });
+      setNotifications((rows) => {
+        const next = rows.map((r) =>
+          r.id === note.id ? { ...r, read_at: new Date().toISOString() } : r
+        );
+        writeCachedNotificationList(next);
+        return next;
+      });
+      void fetchNotificationBadge().catch(() => {});
     } catch {
       /* ignore */
     }
   };
 
   const markAllRead = async () => {
-    const unread = jobNotes.filter((n) => !n.read_at);
-    await Promise.all(unread.map((n) => markRead(n)));
+    try {
+      const res = await fetch("/api/notifications/read-all", {
+        method: "PATCH",
+        headers: authHeaders(),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) throw new Error(body.message || "Could not mark all read");
+      setNotifications((rows) => {
+        const next = rows.map((r) =>
+          r.type === "job_offer" ? r : { ...r, read_at: r.read_at || new Date().toISOString() }
+        );
+        writeCachedNotificationList(next);
+        return next;
+      });
+      void fetchNotificationBadge().catch(() => {});
+    } catch {
+      const unread = jobNotes.filter((n) => !n.read_at);
+      await Promise.all(unread.map((n) => markRead(n)));
+    }
   };
 
   return (

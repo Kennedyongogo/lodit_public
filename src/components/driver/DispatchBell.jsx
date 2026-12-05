@@ -4,16 +4,12 @@ import { Badge, IconButton, Tooltip } from "@mui/material";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsActiveRounded";
 import { HOME } from "../Home/homeShared";
-import useDriverJobs from "../../hooks/useDriverJobs";
 import { getRealtimeSocket } from "../../hooks/realtimeSocket";
-
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+import {
+  fetchNotificationBadge,
+  readCachedBadge,
+  writeCachedBadge,
+} from "../../hooks/notificationsApi";
 
 // ---- Ring: a short two-tone chime. Browsers only allow audio after a user tap,
 // so we unlock the audio context on the first pointer/key press.
@@ -79,48 +75,69 @@ function notifyBrowser(offer) {
 }
 
 /**
- * Header bell for drivers. Shows the badge (open offers + unread notifications),
- * rings on new offers, and opens the full Job offers & notifications page.
+ * Header bell for drivers. Badge paints from session cache immediately, then
+ * revalidates via a lean /badge endpoint (not the heavy jobs bundle).
  */
 export default function DispatchBell() {
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState([]);
+  const [badge, setBadge] = useState(() => readCachedBadge());
 
-  const loadNotifications = useCallback(async () => {
+  const refreshBadge = useCallback(async () => {
     if (!localStorage.getItem("token")) return;
     try {
-      const res = await fetch("/api/notifications?no_cache=true", { headers: authHeaders() });
-      const body = await res.json().catch(() => ({}));
-      if (res.ok && body.success) setNotifications(body.data || []);
+      const next = await fetchNotificationBadge();
+      setBadge(next);
     } catch {
-      /* retry on next poll */
+      /* keep cached badge; next poll retries */
     }
   }, []);
 
-  const handleNewOffer = useCallback(
-    (offer) => {
+  useEffect(() => {
+    if (!localStorage.getItem("token")) return undefined;
+
+    void refreshBadge();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void refreshBadge();
+    }, 45000);
+
+    const socket = getRealtimeSocket();
+    const onOffer = (offer) => {
       playRing();
       notifyBrowser(offer);
-      loadNotifications();
-    },
-    [loadNotifications]
-  );
-
-  const { offers } = useDriverJobs({ onNewOffer: handleNewOffer });
-
-  useEffect(() => {
-    loadNotifications();
-    const poll = setInterval(loadNotifications, 30000);
-    const socket = getRealtimeSocket();
-    socket?.on("job:update", loadNotifications);
-    return () => {
-      clearInterval(poll);
-      socket?.off("job:update", loadNotifications);
+      setBadge((prev) => {
+        const next = {
+          unread_count: prev.unread_count || 0,
+          open_offers: (prev.open_offers || 0) + 1,
+          badge_count: (prev.badge_count || 0) + 1,
+        };
+        writeCachedBadge(next);
+        return next;
+      });
+      void refreshBadge();
     };
-  }, [loadNotifications]);
+    const onChange = () => {
+      void refreshBadge();
+    };
 
-  const unread = notifications.filter((n) => n.type !== "job_offer" && !n.read_at).length;
-  const badgeCount = offers.length + unread;
+    socket?.on("job:offer", onOffer);
+    socket?.on("job:offer:closed", onChange);
+    socket?.on("job:update", onChange);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshBadge();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      window.clearInterval(poll);
+      socket?.off("job:offer", onOffer);
+      socket?.off("job:offer:closed", onChange);
+      socket?.off("job:update", onChange);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refreshBadge]);
+
+  const badgeCount = Number(badge?.badge_count || 0);
 
   const openJobs = () => {
     if (typeof Notification !== "undefined" && Notification.permission === "default") {

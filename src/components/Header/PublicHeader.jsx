@@ -559,11 +559,12 @@ export default function PublicHeader() {
                   })
                 }
                 sx={{
-                  px: { md: 2.5, lg: 3 },
-                  py: 1.1,
-                  minWidth: 96,
+                  px: { md: 2.15, lg: 2.5 },
+                  py: 0.7,
+                  minHeight: 34,
+                  minWidth: 88,
                   fontFamily: '"Rockwell", "Rockwell Nova", Georgia, serif',
-                  fontSize: "0.92rem",
+                  fontSize: "0.84rem",
                   fontWeight: 700,
                   letterSpacing: "0.01em",
                   borderRadius: "999px",
@@ -594,7 +595,7 @@ export default function PublicHeader() {
                 Login
               </Button>
               <Button
-                variant="outlined"
+                variant="contained"
                 onClick={() =>
                   navigate(
                     `/login?mode=register&from=${encodeURIComponent(location.pathname + location.search)}`,
@@ -602,27 +603,36 @@ export default function PublicHeader() {
                   )
                 }
                 sx={{
-                  px: { md: 2.5, lg: 3 },
-                  py: 1.1,
-                  minWidth: 96,
+                  px: { md: 2.15, lg: 2.5 },
+                  py: 0.7,
+                  minHeight: 34,
+                  minWidth: 88,
                   fontFamily: '"Rockwell", "Rockwell Nova", Georgia, serif',
-                  fontSize: "0.92rem",
+                  fontSize: "0.84rem",
                   fontWeight: 700,
                   letterSpacing: "0.01em",
                   borderRadius: "999px",
+                  background: isSplitHeroHeader
+                    ? `linear-gradient(145deg, ${BRAND.goldMuted} 0%, ${BRAND.gold} 100%)`
+                    : `linear-gradient(145deg, ${BRAND.goldMuted}, ${BRAND.gold})`,
                   color: isSplitHeroHeader ? "#ffffff" : BRAND.navyDeep,
-                  borderColor: isSplitHeroHeader ? "rgba(255,255,255,0.85)" : BRAND.navyDeep,
                   textTransform: "none",
-                  borderWidth: 1.5,
-                  bgcolor: isSplitHeroHeader ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.88)",
-                  backdropFilter: isSplitHeroHeader ? "blur(6px)" : "none",
+                  border: "1px solid rgba(255,255,255,0.45)",
+                  boxShadow: isSplitHeroHeader
+                    ? "0 8px 22px rgba(241, 90, 34, 0.45)"
+                    : "0 4px 14px rgba(12, 35, 64, 0.22)",
                   transition: "all 0.3s ease",
+                  "&:focus": {
+                    outline: "none",
+                    boxShadow: "0 8px 22px rgba(241, 90, 34, 0.45)",
+                  },
+                  "&:focus-visible": {
+                    outline: "none",
+                  },
                   "&:hover": {
-                    borderColor: "#ffffff",
-                    color: BRAND.navy,
-                    bgcolor: "#ffffff",
+                    background: BRAND.goldMuted,
                     transform: "translateY(-2px)",
-                    boxShadow: "0 10px 24px rgba(11, 31, 58, 0.25)",
+                    boxShadow: "0 12px 28px rgba(241, 90, 34, 0.55)",
                   },
                 }}
               >

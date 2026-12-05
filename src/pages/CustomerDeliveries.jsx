@@ -6,8 +6,8 @@ import {
   Button,
   Card,
   Chip,
-  CircularProgress,
   Dialog,
+  Skeleton,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -904,12 +904,13 @@ export default function CustomerDeliveries() {
   const [rateFor, setRateFor] = useState(null);
   const [disputeFor, setDisputeFor] = useState(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ force = false } = {}) => {
+    const bust = force ? "?no_cache=true" : "";
     try {
       const [mine, invoiceRows, active] = await Promise.all([
-        api("/api/bookings/mine?no_cache=true"),
-        api("/api/invoices?no_cache=true"),
-        api("/api/jobs/customer/active?no_cache=true").catch(() => []),
+        api(`/api/bookings/mine${bust}`),
+        api(`/api/invoices${bust}`),
+        api(`/api/jobs/customer/active${bust}`).catch(() => []),
       ]);
       setBookings(mine || []);
       setInvoices(invoiceRows || []);
@@ -923,8 +924,13 @@ export default function CustomerDeliveries() {
   }, []);
 
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 20000);
+    // First paint: allow Redis/memory cache. Poll only active tracking lightly.
+    load({ force: false });
+    const timer = setInterval(() => {
+      api("/api/jobs/customer/active")
+        .then((active) => setTracking(active || []))
+        .catch(() => {});
+    }, 30000);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -940,18 +946,19 @@ export default function CustomerDeliveries() {
         width: "100%",
         minHeight: "100%",
         bgcolor: HOME.warmWhite,
-        px: { xs: 1.5, sm: 2.5, md: 3.5 },
-        py: { xs: 2, sm: 2.5, md: 3 },
         boxSizing: "border-box",
         fontFamily: HOME.fontBody,
+        pb: { xs: 2, sm: 2.5, md: 3 },
       }}
     >
-      {/* Full-width curved hero banner */}
+      {/* Full-bleed hero — flush under the navbar, same as Book a move */}
       <Box
         sx={{
           width: "100%",
-          borderRadius: 4,
-          p: { xs: 2.25, sm: 3, md: 3.5 },
+          borderRadius: 0,
+          px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
+          pt: { xs: 3.5, md: 4.5 },
+          pb: { xs: 3, md: 3.5 },
           mb: 2.5,
           color: "#fff",
           background: `${HOME.heroBackgroundAccent}, ${HOME.navyGradient}`,
@@ -1018,64 +1025,96 @@ export default function CustomerDeliveries() {
         </Stack>
       </Box>
 
-      {error ? (
-        <Alert severity="error" sx={{ mb: 2, borderRadius: 2.5 }}>
-          {error}
-        </Alert>
-      ) : null}
+      <Box sx={{ px: { xs: 1.5, sm: 2.5, md: 3.5 }, width: "100%", boxSizing: "border-box" }}>
+        {error ? (
+          <Alert severity="error" sx={{ mb: 2, borderRadius: 2.5 }}>
+            {error}
+          </Alert>
+        ) : null}
 
-      {loading ? (
-        <Box sx={{ display: "grid", placeItems: "center", py: 8 }}>
-          <CircularProgress sx={{ color: HOME.gold }} />
+        {loading ? (
+          <Stack spacing={2.25} sx={{ width: "100%" }}>
+            {[0, 1, 2].map((i) => (
+              <Card
+                key={i}
+                elevation={0}
+                sx={{
+                  width: "100%",
+                  p: { xs: 2, sm: 2.5 },
+                  borderRadius: 3.5,
+                  border: "1px solid rgba(11, 31, 58, 0.08)",
+                  bgcolor: "#fff",
+                }}
+              >
+                <Stack spacing={1.5}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Skeleton variant="text" width={160} height={28} />
+                    <Skeleton variant="rounded" width={72} height={24} sx={{ borderRadius: 999 }} />
+                  </Stack>
+                  <Skeleton variant="text" width="80%" height={20} />
+                  <Skeleton variant="text" width="65%" height={20} />
+                  <Stack direction="row" spacing={1} sx={{ pt: 0.5 }}>
+                    <Skeleton variant="rounded" width={88} height={34} sx={{ borderRadius: 2 }} />
+                    <Skeleton variant="rounded" width={88} height={34} sx={{ borderRadius: 2 }} />
+                    <Skeleton variant="rounded" width={100} height={34} sx={{ borderRadius: 2 }} />
+                  </Stack>
+                </Stack>
+              </Card>
+            ))}
+          </Stack>
+        ) : bookings.length === 0 ? (
+          <Card
+            sx={{
+              width: "100%",
+              p: { xs: 3.5, sm: 5 },
+              borderRadius: 3.5,
+              bgcolor: "#fff",
+              border: "1px dashed rgba(11, 31, 58, 0.2)",
+              boxShadow: "none",
+              textAlign: "center",
+            }}
+          >
+            <LocalShippingRoundedIcon sx={{ fontSize: 40, color: HOME.inkSoft, mb: 1 }} />
+            <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1.05rem" }}>
+              No deliveries yet
+            </Typography>
+            <Typography sx={{ color: HOME.inkMuted, fontSize: "0.9rem", mt: 0.5 }}>
+              Book a move to track it, pay securely, and manage everything right here.
+            </Typography>
+          </Card>
+        ) : (
+          <Stack spacing={2.25} sx={{ width: "100%" }}>
+            {bookings.map((booking) => (
+              <BookingCard
+                key={booking.id}
+                booking={booking}
+                trackingItem={trackingByBooking.get(booking.id)}
+                invoices={invoices}
+                onPay={setPayFor}
+                onRate={setRateFor}
+                onDispute={setDisputeFor}
+              />
+            ))}
+          </Stack>
+        )}
+
+        <Box sx={{ mt: 2.5, width: "100%" }}>
+          <DataCard />
         </Box>
-      ) : bookings.length === 0 ? (
-        <Card
-          sx={{
-            width: "100%",
-            p: { xs: 3.5, sm: 5 },
-            borderRadius: 3.5,
-            bgcolor: "#fff",
-            border: "1px dashed rgba(11, 31, 58, 0.2)",
-            boxShadow: "none",
-            textAlign: "center",
-          }}
-        >
-          <LocalShippingRoundedIcon sx={{ fontSize: 40, color: HOME.inkSoft, mb: 1 }} />
-          <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1.05rem" }}>
-            No deliveries yet
-          </Typography>
-          <Typography sx={{ color: HOME.inkMuted, fontSize: "0.9rem", mt: 0.5 }}>
-            Book a move to track it, pay securely, and manage everything right here.
-          </Typography>
-        </Card>
-      ) : (
-        <Stack spacing={2.25} sx={{ width: "100%" }}>
-          {bookings.map((booking) => (
-            <BookingCard
-              key={booking.id}
-              booking={booking}
-              trackingItem={trackingByBooking.get(booking.id)}
-              invoices={invoices}
-              onPay={setPayFor}
-              onRate={setRateFor}
-              onDispute={setDisputeFor}
-            />
-          ))}
-        </Stack>
-      )}
-
-      <Box sx={{ mt: 2.5, width: "100%" }}>
-        <DataCard />
       </Box>
 
       {payFor ? (
-        <PayDialog booking={payFor} onClose={() => setPayFor(null)} onChanged={load} />
+        <PayDialog booking={payFor} onClose={() => setPayFor(null)} onChanged={() => load({ force: true })} />
       ) : null}
       {rateFor ? (
-        <RateDialog booking={rateFor} onClose={() => setRateFor(null)} onChanged={load} />
+        <RateDialog booking={rateFor} onClose={() => setRateFor(null)} onChanged={() => load({ force: true })} />
       ) : null}
       {disputeFor ? (
-        <DisputeDialog booking={disputeFor} onClose={() => setDisputeFor(null)} onChanged={load} />
+        <DisputeDialog
+          booking={disputeFor}
+          onClose={() => setDisputeFor(null)}
+          onChanged={() => load({ force: true })}
+        />
       ) : null}
     </Box>
   );

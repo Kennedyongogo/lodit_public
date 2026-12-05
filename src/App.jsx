@@ -5,14 +5,46 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom";
-import { ThemeProvider, CssBaseline, Box } from "@mui/material";
+import { ThemeProvider, CssBaseline, Box, Skeleton, Stack } from "@mui/material";
 import { HelmetProvider } from "react-helmet-async";
 import { theme } from "./theme";
 import "./App.css";
 import React, { Suspense, lazy } from "react";
 import PublicHeader from "./components/Header/PublicHeader";
 import PrivateHeader from "./components/Header/PrivateHeader";
-import BrandPageLoader from "./components/common/BrandPageLoader";
+
+function RouteSkeleton() {
+  return (
+    <Box sx={{ width: "100%", p: { xs: 2, md: "19px" }, boxSizing: "border-box" }}>
+      <Skeleton
+        variant="rounded"
+        animation="wave"
+        sx={{ height: { xs: 120, md: 160 }, borderRadius: 3, mb: 2, bgcolor: "rgba(11,31,58,0.08)" }}
+      />
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" },
+          gap: 1.75,
+          mb: 2,
+        }}
+      >
+        {[0, 1, 2].map((i) => (
+          <Skeleton
+            key={i}
+            variant="rounded"
+            animation="wave"
+            sx={{ height: 110, borderRadius: 3, bgcolor: "rgba(11,31,58,0.06)" }}
+          />
+        ))}
+      </Box>
+      <Stack spacing={1.5}>
+        <Skeleton variant="rounded" animation="wave" sx={{ height: 220, borderRadius: 3, bgcolor: "rgba(11,31,58,0.05)" }} />
+        <Skeleton variant="rounded" animation="wave" sx={{ height: 160, borderRadius: 3, bgcolor: "rgba(11,31,58,0.05)" }} />
+      </Stack>
+    </Box>
+  );
+}
 
 const Footer = lazy(() => import("./components/Footer/Footer"));
 const Home = lazy(() => import("./pages/Home"));
@@ -95,7 +127,7 @@ function AppLayout() {
         component="main"
         sx={{ flex: 1, width: "100%", maxWidth: "100%", minWidth: 0, overflowX: "hidden" }}
       >
-        <Suspense fallback={<BrandPageLoader />}>
+        <Suspense fallback={<RouteSkeleton />}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route

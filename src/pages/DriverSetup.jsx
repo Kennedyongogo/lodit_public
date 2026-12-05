@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  Autocomplete,
   Avatar,
   Box,
   Button,
@@ -10,6 +11,7 @@ import {
   DialogTitle,
   IconButton,
   MenuItem,
+  Skeleton,
   Stack,
   TextField,
   Tooltip,
@@ -31,10 +33,13 @@ import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import CancelRoundedIcon from "@mui/icons-material/CancelRounded";
+import HourglassTopRoundedIcon from "@mui/icons-material/HourglassTopRounded";
 import RadioButtonUncheckedRoundedIcon from "@mui/icons-material/RadioButtonUncheckedRounded";
 import Swal from "sweetalert2";
 import { HOME } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
+import { detectVehicleColorFromImage } from "../lib/detectVehicleColor";
 
 const DOCUMENT_TYPES = [
   { value: "logbook", label: "Logbook" },
@@ -61,15 +66,110 @@ function authHeaders(isForm = false) {
   };
 }
 
+const CATALOG_OTHER = "__other__";
+
+/** Session cache so setup paints from last bootstrap while network revalidates. */
+function setupBootstrapCacheKey() {
+  try {
+    const u = JSON.parse(localStorage.getItem("user") || "null");
+    return u?.id ? `lodit-setup-bootstrap:v1:${u.id}` : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSetupBootstrapCache() {
+  const key = setupBootstrapCacheKey();
+  if (!key) return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    /* Short TTL — admin verification must not stay stuck as "pending" for minutes. */
+    if (!parsed?.data || Date.now() - (parsed.savedAt || 0) > 45 * 1000) {
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeSetupBootstrapCache(payload) {
+  const key = setupBootstrapCacheKey();
+  if (!key || !payload?.success) return;
+  try {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({ savedAt: Date.now(), data: payload })
+    );
+  } catch {
+    /* quota / private mode */
+  }
+}
+
+function clearSetupBootstrapCache() {
+  const key = setupBootstrapCacheKey();
+  if (!key) return;
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** In-memory catalog trees by vehicle type code (session-lifetime). */
+const catalogTreeMemory = new Map();
+const catalogTreeInflight = new Map();
+
+async function fetchCatalogTree(typeCode, headers) {
+  const code = String(typeCode || "").trim();
+  if (!code) return { type: null, makes: [] };
+  if (catalogTreeMemory.has(code)) return catalogTreeMemory.get(code);
+  if (catalogTreeInflight.has(code)) return catalogTreeInflight.get(code);
+
+  const pending = (async () => {
+    const params = new URLSearchParams({ type: code });
+    const res = await fetch(`/api/vehicles/catalog/tree?${params}`, { headers });
+    const data = await res.json().catch(() => ({}));
+    const tree =
+      res.ok && data.success
+        ? data.data || { type: code, makes: [] }
+        : { type: code, makes: [] };
+    catalogTreeMemory.set(code, tree);
+    return tree;
+  })().finally(() => {
+    catalogTreeInflight.delete(code);
+  });
+
+  catalogTreeInflight.set(code, pending);
+  return pending;
+}
+
+function yearsFromSpecs(specs = []) {
+  const yearSet = new Set();
+  for (const s of specs) {
+    const from = Number(s.year_from);
+    const to = Number(s.year_to);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    for (let y = from; y <= to; y += 1) yearSet.add(y);
+  }
+  return Array.from(yearSet).sort((a, b) => b - a);
+}
+
 const fieldSx = {
   width: "100%",
   minWidth: 0,
   overflow: "visible",
   fontFamily: HOME.fontBody,
+  /* Keep shrunk labels from being cropped by the FormControl box */
+  "& .MuiFormControl-root, &.MuiFormControl-root": {
+    overflow: "visible",
+  },
   "& .MuiInputLabel-root": {
     fontFamily: HOME.fontBody,
     fontWeight: 600,
-    fontSize: "0.875rem",
+    fontSize: "0.78rem",
     color: HOME.inkSoft,
     maxWidth: "calc(100% - 28px)",
     overflow: "hidden",
@@ -81,6 +181,7 @@ const fieldSx = {
     overflow: "visible",
     textOverflow: "clip",
     whiteSpace: "nowrap",
+    zIndex: 1,
   },
   "& .MuiInputLabel-root.Mui-focused": {
     color: HOME.navyMid,
@@ -89,11 +190,11 @@ const fieldSx = {
   "& .MuiOutlinedInput-root": {
     fontFamily: HOME.fontBody,
     fontWeight: 600,
-    fontSize: "0.95rem",
+    fontSize: "0.88rem",
     color: HOME.navyDeep,
     bgcolor: "#fff",
-    borderRadius: 2,
-    minHeight: 48,
+    borderRadius: 1.75,
+    minHeight: 44,
     overflow: "visible",
     transition: "box-shadow 0.16s ease, background-color 0.16s ease",
     boxShadow: "inset 0 0 0 1px transparent, 0 1px 2px rgba(11,31,58,0.04)",
@@ -114,8 +215,8 @@ const fieldSx = {
       },
     },
     "& input, & .MuiSelect-select": {
-      py: 1.35,
-      px: 1.5,
+      py: 1,
+      px: 1.35,
     },
     "& input::placeholder": {
       color: HOME.inkSoft,
@@ -126,54 +227,358 @@ const fieldSx = {
     maxWidth: "100%",
   },
   "& .MuiFormHelperText-root": {
-    fontFamily: HOME.fontBody,
-    mx: 0.25,
+    display: "none",
   },
 };
 
 /** Labels always float (shrunk) — never sit inside the empty field. */
 const fieldLabelProps = { shrink: true };
 
-function SetupField({ InputLabelProps, sx, ...props }) {
+function SetupField({ InputLabelProps, sx, size, ...props }) {
   return (
     <TextField
       {...props}
+      size={size || "small"}
       InputLabelProps={{ ...fieldLabelProps, ...InputLabelProps }}
       sx={sx ? [fieldSx, ...(Array.isArray(sx) ? sx : [sx])] : fieldSx}
     />
   );
 }
 
-const formSidePad = { xs: 0.75, sm: 1.25, md: 1.5 };
+const catalogSelectMenuSx = {
+  borderRadius: { xs: 2, sm: 2.5 },
+  border: "1px solid rgba(11,31,58,0.08)",
+  boxShadow: "0 18px 40px rgba(6,20,40,0.16)",
+  mt: 0.5,
+  overflow: "hidden",
+  width: "100%",
+  /* Keep menu inside the small-screen viewport above the keyboard */
+  maxWidth: "min(100vw - 24px, 480px)",
+  "& .MuiAutocomplete-listbox": {
+    py: 0.5,
+    maxHeight: { xs: "min(42dvh, 260px)", sm: "min(48vh, 320px)" },
+    overscrollBehavior: "contain",
+    WebkitOverflowScrolling: "touch",
+    "& .MuiAutocomplete-option": {
+      py: { xs: 1.15, sm: 1.05 },
+      px: { xs: 1.25, sm: 1.5 },
+      mx: { xs: 0.5, sm: 0.75 },
+      my: 0.15,
+      borderRadius: 1.75,
+      minHeight: { xs: 52, sm: 48 },
+      alignItems: "flex-start",
+      "&.Mui-focused": {
+        bgcolor: "rgba(241,90,34,0.08)",
+      },
+      '&[aria-selected="true"]': {
+        bgcolor: "rgba(11,31,58,0.08)",
+        "&.Mui-focused": {
+          bgcolor: "rgba(241,90,34,0.12)",
+        },
+      },
+    },
+  },
+};
+
+function CatalogOption({ primary, secondary, badge }) {
+  return (
+    <Stack
+      direction="row"
+      spacing={1}
+      alignItems="flex-start"
+      justifyContent="space-between"
+      sx={{ width: "100%", minWidth: 0 }}
+    >
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography
+          sx={{
+            fontWeight: 800,
+            fontSize: { xs: "0.88rem", sm: "0.9rem" },
+            color: HOME.navyDeep,
+            lineHeight: 1.25,
+            wordBreak: "break-word",
+          }}
+        >
+          {primary}
+        </Typography>
+        {secondary ? (
+          <Typography
+            sx={{
+              mt: 0.2,
+              fontSize: { xs: "0.7rem", sm: "0.74rem" },
+              color: HOME.inkMuted,
+              lineHeight: 1.35,
+              wordBreak: "break-word",
+            }}
+          >
+            {secondary}
+          </Typography>
+        ) : null}
+      </Box>
+      {badge ? (
+        <Box
+          component="span"
+          sx={{
+            flexShrink: 0,
+            mt: 0.15,
+            px: 0.75,
+            py: 0.2,
+            borderRadius: 999,
+            fontSize: "0.62rem",
+            fontWeight: 800,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+            bgcolor: "rgba(11,31,58,0.06)",
+            color: HOME.inkSoft,
+            border: "1px solid rgba(11,31,58,0.08)",
+            maxWidth: { xs: 88, sm: 120 },
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {badge}
+        </Box>
+      ) : null}
+    </Stack>
+  );
+}
+
+/** Searchable catalog dropdown matching SetupField styling. */
+function CatalogSelect({
+  label,
+  value,
+  options,
+  onChange,
+  getOptionLabel,
+  isOptionEqualToValue,
+  renderOptionContent,
+  loading = false,
+  disabled = false,
+  placeholder = "Search…",
+  helperText,
+  required = false,
+}) {
+  return (
+    <Autocomplete
+      fullWidth
+      size="small"
+      value={value}
+      options={options}
+      loading={loading}
+      disabled={disabled}
+      autoHighlight
+      clearOnEscape
+      openOnFocus
+      blurOnSelect
+      selectOnFocus={false}
+      handleHomeEndKeys
+      getOptionLabel={getOptionLabel}
+      isOptionEqualToValue={isOptionEqualToValue}
+      onChange={(_e, next) => onChange(next)}
+      noOptionsText="No matches in catalog"
+      loadingText="Almost ready…"
+      sx={{ width: "100%", minWidth: 0 }}
+      slotProps={{
+        paper: { sx: catalogSelectMenuSx },
+        popper: {
+          placement: "bottom-start",
+          modifiers: [
+            { name: "flip", enabled: true, options: { padding: 8 } },
+            {
+              name: "preventOverflow",
+              enabled: true,
+              options: { padding: 12, boundary: "viewport" },
+            },
+            {
+              name: "offset",
+              options: { offset: [0, 4] },
+            },
+          ],
+          sx: {
+            zIndex: 1400,
+            width: "100%",
+            maxWidth: "min(100vw - 24px, 480px)",
+          },
+        },
+      }}
+      ListboxProps={{
+        sx: {
+          scrollbarWidth: "thin",
+          maxHeight: { xs: "min(42dvh, 260px)", sm: "min(48vh, 320px)" },
+        },
+      }}
+      renderOption={(props, option) => {
+        const { key, ...rest } = props;
+        return (
+          <Box component="li" key={key} {...rest}>
+            {renderOptionContent(option)}
+          </Box>
+        );
+      }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          fullWidth
+          size="small"
+          label={label}
+          required={required}
+          placeholder={disabled ? undefined : placeholder}
+          helperText={helperText || undefined}
+          InputLabelProps={{ ...fieldLabelProps, ...params.InputLabelProps }}
+          inputProps={{
+            ...params.inputProps,
+            // Helps iOS/Android show a useful keyboard and avoid zoom jank
+            enterKeyHint: "search",
+            autoComplete: "off",
+          }}
+          InputProps={{
+            ...params.InputProps,
+            endAdornment: (
+              <>
+                {loading ? (
+                  <Box
+                    aria-hidden
+                    sx={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 0.45,
+                      mr: 0.75,
+                      "@keyframes loditDotBlink": {
+                        "0%, 80%, 100%": { opacity: 0.22, transform: "scale(0.85)" },
+                        "40%": { opacity: 1, transform: "scale(1)" },
+                      },
+                      "& > span": {
+                        width: 5,
+                        height: 5,
+                        borderRadius: "50%",
+                        bgcolor: HOME.gold,
+                        animation: "loditDotBlink 1.15s ease-in-out infinite",
+                      },
+                      "& > span:nth-of-type(2)": { animationDelay: "0.18s" },
+                      "& > span:nth-of-type(3)": { animationDelay: "0.36s" },
+                    }}
+                  >
+                    <Box component="span" />
+                    <Box component="span" />
+                    <Box component="span" />
+                  </Box>
+                ) : null}
+                {params.InputProps.endAdornment}
+              </>
+            ),
+          }}
+          FormHelperTextProps={
+            helperText
+              ? {
+                  sx: {
+                    mx: 0.25,
+                    mt: 0.25,
+                    mb: 0,
+                    fontSize: "0.68rem",
+                    lineHeight: 1.25,
+                    color: HOME.inkSoft,
+                  },
+                }
+              : undefined
+          }
+          sx={{
+            ...fieldSx,
+            width: "100%",
+            minWidth: 0,
+            position: "relative",
+            "@keyframes loditFieldPulse": {
+              "0%, 100%": { opacity: 1 },
+              "50%": { opacity: 0.55 },
+            },
+            "& .MuiOutlinedInput-root": {
+              ...fieldSx["& .MuiOutlinedInput-root"],
+              minHeight: 44,
+              ...(loading
+                ? {
+                    animation: "loditFieldPulse 1.4s ease-in-out infinite",
+                    "& fieldset": {
+                      borderColor: `${HOME.gold}99`,
+                    },
+                    "&.Mui-focused fieldset": {
+                      borderColor: HOME.gold,
+                    },
+                  }
+                : null),
+              "& input, & .MuiSelect-select, & .MuiAutocomplete-input": {
+                py: 1,
+                px: 1.25,
+              },
+            },
+            /* Keep helper text from adding a permanent row of height */
+            "& .MuiFormHelperText-root": {
+              display: "none",
+            },
+          }}
+        />
+      )}
+    />
+  );
+}
+
+const formSidePad = { xs: 0.5, sm: 1, md: 1.25 };
 
 const formGridSx = {
   width: "100%",
   maxWidth: "100%",
   boxSizing: "border-box",
   px: formSidePad,
-  /* Leave room so floating labels on the first row are not clipped */
-  pt: { xs: 1.25, sm: 1.35, md: 1.5 },
+  pt: { xs: 1.5, sm: 1.75, md: 2 },
+  pb: { xs: 0.75, md: 1 },
   overflow: "visible",
   display: "grid",
   gridTemplateColumns: {
-    xs: "1fr",
+    xs: "repeat(2, minmax(0, 1fr))",
     sm: "repeat(2, minmax(0, 1fr))",
   },
-  columnGap: { xs: 1.25, sm: 1.5, md: 1.75 },
-  rowGap: { xs: 1.75, sm: 1.85, md: 2 },
-  alignContent: "start",
+  columnGap: { xs: 1, sm: 1.25, md: 1.5 },
+  /* Fixed minimum gap + even vertical distribution when card has spare height */
+  rowGap: { xs: 1.25, sm: 1.4, md: 1.5 },
+  alignContent: { xs: "start", md: "space-evenly" },
   alignSelf: "stretch",
+  height: { md: "100%" },
+  maxHeight: "100%",
 };
 
 const formGrid3Sx = {
   ...formGridSx,
   gridTemplateColumns: {
-    xs: "1fr",
+    xs: "repeat(2, minmax(0, 1fr))",
     sm: "repeat(2, minmax(0, 1fr))",
     md: "repeat(3, minmax(0, 1fr))",
   },
-  alignContent: { xs: "start", md: "center" },
 };
+
+/** Vehicle grid — same sizing/distribution as create & edit cost forms. */
+const vehicleFormGridSx = {
+  ...formGrid3Sx,
+  pt: { xs: 1.35, sm: 1.5, md: 1.75 },
+  pb: { xs: 0.75, md: 1 },
+  px: { xs: 0.5, sm: 1, md: 1.25 },
+  rowGap: { xs: 1.15, sm: 1.3, md: 1.4 },
+  columnGap: { xs: 0.9, sm: 1.15, md: 1.35 },
+};
+
+/** Common Kenya fleet exterior colors for quick pick on the photo step. */
+const VEHICLE_COLORS = [
+  { name: "White", hex: "#F5F5F5", border: "rgba(11,31,58,0.18)" },
+  { name: "Silver", hex: "#C0C0C0", border: "rgba(11,31,58,0.16)" },
+  { name: "Grey", hex: "#6B7280", border: "transparent" },
+  { name: "Black", hex: "#1A1A1A", border: "transparent" },
+  { name: "Blue", hex: "#1D4ED8", border: "transparent" },
+  { name: "Red", hex: "#B91C1C", border: "transparent" },
+  { name: "Green", hex: "#15803D", border: "transparent" },
+  { name: "Yellow", hex: "#EAB308", border: "rgba(11,31,58,0.12)" },
+  { name: "Orange", hex: "#EA580C", border: "transparent" },
+  { name: "Brown", hex: "#7C4A2D", border: "transparent" },
+  { name: "Maroon", hex: "#7F1D1D", border: "transparent" },
+  { name: "Cream", hex: "#F5E6C8", border: "rgba(11,31,58,0.16)" },
+];
 
 const TOTAL_STEPS = 7;
 
@@ -183,7 +588,7 @@ const STEP_META = [
   { n: 3, label: "Business", Icon: BusinessCenterRoundedIcon },
   { n: 4, label: "Vehicle", Icon: DirectionsCarFilledRoundedIcon },
   { n: 5, label: "Costs", Icon: PaymentsRoundedIcon },
-  { n: 6, label: "Image", Icon: ImageRoundedIcon },
+  { n: 6, label: "Colour", Icon: ImageRoundedIcon },
   { n: 7, label: "Docs", Icon: DescriptionRoundedIcon },
 ];
 
@@ -290,7 +695,6 @@ const STEP_HELP = {
         { label: "Make", detail: "e.g. Toyota, Isuzu" },
         { label: "Model", detail: "Vehicle model name" },
         { label: "Year", detail: "Year of manufacture" },
-        { label: "Color", detail: "Main exterior color" },
         { label: "Fuel", detail: "Defaults to diesel" },
         { label: "Payload (kg)", detail: "Max cargo weight" },
         { label: "Cargo volume (m³)", detail: "Cargo space volume" },
@@ -306,7 +710,6 @@ const STEP_HELP = {
         { label: "Mtengenezaji", detail: "mf. Toyota, Isuzu" },
         { label: "Modeli", detail: "Jina la modeli ya gari" },
         { label: "Mwaka", detail: "Mwaka wa kutengenezwa" },
-        { label: "Rangi", detail: "Rangi kuu ya nje" },
         { label: "Mafuta", detail: "Chaguo-msingi ni dizeli" },
         { label: "Mzigo (kg)", detail: "Uzito wa juu wa mizigo" },
         { label: "Kiasi cha mzigo (m³)", detail: "Nafasi ya mizigo" },
@@ -351,16 +754,18 @@ const STEP_HELP = {
   },
   6: {
     en: {
-      title: "Vehicle image",
+      title: "Vehicle photo & color",
       required: [
         { label: "Vehicle photo", detail: "Clear JPG, PNG or WEBP (max 8MB)" },
+        { label: "Color", detail: "Main exterior color of the vehicle" },
       ],
       optional: [],
     },
     sw: {
-      title: "Picha ya gari",
+      title: "Picha na rangi ya gari",
       required: [
         { label: "Picha ya gari", detail: "JPG, PNG au WEBP wazi (max 8MB)" },
+        { label: "Rangi", detail: "Rangi kuu ya nje ya gari" },
       ],
       optional: [],
     },
@@ -474,9 +879,10 @@ function verificationMeta(status) {
     return {
       label: "Verified",
       detail: "Admin approved your account. You can appear on the customer map.",
-      color: "#1B7A4E",
-      bg: "rgba(27,122,78,0.1)",
-      border: "rgba(27,122,78,0.22)",
+      color: HOME.navyDeep,
+      bg: "rgba(241,90,34,0.1)",
+      border: "rgba(241,90,34,0.22)",
+      accent: HOME.gold,
     };
   }
   if (status === "rejected") {
@@ -486,14 +892,17 @@ function verificationMeta(status) {
       color: "#B42318",
       bg: "rgba(180,35,24,0.08)",
       border: "rgba(180,35,24,0.2)",
+      accent: "#D6453D",
     };
   }
   return {
     label: "Pending admin review",
-    detail: "Your setup is complete. An admin must verify your account before you go live.",
+    detail:
+      "An admin must review your account before you can receive jobs. Edits after approval also need a fresh review.",
     color: HOME.gold,
     bg: "rgba(241,90,34,0.1)",
     border: "rgba(241,90,34,0.22)",
+    accent: HOME.goldMuted,
   };
 }
 
@@ -619,7 +1028,8 @@ export default function DriverSetup() {
   });
   const [step, setStep] = useState(1);
   const [maxReachedStep, setMaxReachedStep] = useState(1);
-  const [view, setView] = useState("wizard");
+  /* Stay on boot until resume step/view is known — avoids photo-step flash then overview */
+  const [view, setView] = useState("boot");
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpLang, setHelpLang] = useState(() => {
     try {
@@ -630,15 +1040,40 @@ export default function DriverSetup() {
     }
   });
   const [busy, setBusy] = useState(false);
-  const [loadingExisting, setLoadingExisting] = useState(true);
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const bootstrapLoaded = useRef(false);
   const [hasExistingProfile, setHasExistingProfile] = useState(false);
-  const [setupComplete, setSetupComplete] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState("pending");
+  const [setupComplete, setSetupComplete] = useState(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "null");
+      return Boolean(u?.driver_verified || u?.driver_onboarding_complete);
+    } catch {
+      return false;
+    }
+  });
+  const [verificationStatus, setVerificationStatus] = useState(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "null");
+      return (
+        u?.verification_status ||
+        (u?.driver_verified ? "verified" : "pending")
+      );
+    } catch {
+      return "pending";
+    }
+  });
   const [vehicleTypes, setVehicleTypes] = useState([]);
+  const [catalogTree, setCatalogTree] = useState(null);
+  const [selectedMakeId, setSelectedMakeId] = useState("");
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [catalogTreeLoading, setCatalogTreeLoading] = useState(false);
   const [vehicleId, setVehicleId] = useState("");
   const [vehicleImageUrl, setVehicleImageUrl] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
+  const [colorDetecting, setColorDetecting] = useState(false);
+  const [detectedColor, setDetectedColor] = useState(null);
+  const colorDetectSeq = useRef(0);
   const [documents, setDocuments] = useState([]);
   const [docType, setDocType] = useState("logbook");
   const [docNumber, setDocNumber] = useState("");
@@ -690,6 +1125,124 @@ export default function DriverSetup() {
     offloading_fee: "",
   });
 
+  const selectedTypeCode = useMemo(
+    () => vehicleTypes.find((t) => t.id === vehicle.vehicle_type_id)?.code || "",
+    [vehicleTypes, vehicle.vehicle_type_id]
+  );
+  const makeIsOther = selectedMakeId === CATALOG_OTHER;
+  const modelIsOther = selectedModelId === CATALOG_OTHER;
+  const useCatalogSpecs = Boolean(
+    selectedModelId && selectedModelId !== CATALOG_OTHER && !modelIsOther && !makeIsOther
+  );
+
+  const catalogMakes = useMemo(
+    () =>
+      (catalogTree?.makes || []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        country: m.country || null,
+      })),
+    [catalogTree]
+  );
+
+  const catalogModels = useMemo(() => {
+    if (!selectedMakeId || selectedMakeId === CATALOG_OTHER || !catalogTree) return [];
+    const make = catalogTree.makes.find((m) => m.id === selectedMakeId);
+    return (make?.models || []).map((m) => ({
+      id: m.id,
+      name: m.name,
+      body_style: m.body_style,
+      vehicle_type_code: m.vehicle_type_code,
+    }));
+  }, [catalogTree, selectedMakeId]);
+
+  const catalogSpecs = useMemo(() => {
+    if (!selectedModelId || selectedModelId === CATALOG_OTHER || !catalogTree) return [];
+    for (const make of catalogTree.makes || []) {
+      const model = (make.models || []).find((m) => m.id === selectedModelId);
+      if (model) return model.specs || [];
+    }
+    return [];
+  }, [catalogTree, selectedModelId]);
+
+  const catalogYears = useMemo(() => yearsFromSpecs(catalogSpecs), [catalogSpecs]);
+
+  const specsForSelectedYear = useMemo(() => {
+    const y = Number(vehicle.year);
+    if (!Number.isFinite(y) || !catalogSpecs.length) return [];
+    return catalogSpecs.filter((s) => {
+      const from = Number(s.year_from);
+      const to = Number(s.year_to);
+      return y >= from && y <= to;
+    });
+  }, [catalogSpecs, vehicle.year]);
+
+  const payloadOptions = useMemo(() => {
+    const seen = new Set();
+    const rows = [];
+    for (const s of specsForSelectedYear) {
+      if (s.payload_kg == null) continue;
+      const key = String(s.payload_kg);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({
+        id: key,
+        label: `${Number(s.payload_kg).toLocaleString()} kg`,
+        value: String(s.payload_kg),
+        cargo_volume_m3: s.cargo_volume_m3,
+        fuel_type: s.fuel_type,
+        fuel_consumption_km_per_liter: s.fuel_consumption_km_per_liter,
+      });
+    }
+    return rows;
+  }, [specsForSelectedYear]);
+
+  const cargoOptions = useMemo(() => {
+    const seen = new Set();
+    const rows = [];
+    for (const s of specsForSelectedYear) {
+      if (s.cargo_volume_m3 == null) continue;
+      const key = String(s.cargo_volume_m3);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({
+        id: key,
+        label: `${Number(s.cargo_volume_m3)} m³`,
+        value: String(s.cargo_volume_m3),
+        payload_kg: s.payload_kg,
+        fuel_type: s.fuel_type,
+        fuel_consumption_km_per_liter: s.fuel_consumption_km_per_liter,
+      });
+    }
+    return rows;
+  }, [specsForSelectedYear]);
+
+  const applySpecFields = (spec, { keepYear = true, overwriteFuel = true } = {}) => {
+    if (!spec) return;
+    setVehicle((prev) => ({
+      ...prev,
+      ...(keepYear ? null : { year: "" }),
+      fuel_type: spec.fuel_type || prev.fuel_type,
+      payload_kg: spec.payload_kg != null ? String(spec.payload_kg) : prev.payload_kg,
+      cargo_volume_m3:
+        spec.cargo_volume_m3 != null ? String(spec.cargo_volume_m3) : prev.cargo_volume_m3,
+    }));
+    if (spec.fuel_consumption_km_per_liter != null) {
+      setCost((prev) => {
+        if (
+          !overwriteFuel &&
+          String(prev.fuel_consumption_km_per_liter || "").trim()
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          fuel_consumption_km_per_liter: String(spec.fuel_consumption_km_per_liter),
+        };
+      });
+    }
+  };
+
   useLiveLocation({
     enabled: Boolean(user && localStorage.getItem("token")),
   });
@@ -706,262 +1259,438 @@ export default function DriverSetup() {
 
   useEffect(() => {
     let cancelled = false;
+
+    const hydrateFromBootData = (bootData) => {
+      const types = bootData.data?.vehicle_types || [];
+      setVehicleTypes(types);
+      bootstrapLoaded.current = true;
+
+      if (bootData.data?.onboarding_required || !bootData.data?.driver) {
+        // Do not auto-pick a type — driver chooses from DB types first.
+        if (requestedSetupStep) {
+          setStep(requestedSetupStep);
+          setMaxReachedStep((prev) => Math.max(prev, requestedSetupStep));
+        } else {
+          setStep(1);
+        }
+        setView("wizard");
+        return;
+      }
+
+      const bundle = bootData.data.driver;
+      const existingProfile = bundle?.driver_profile;
+      const vehicles =
+        bundle?.owned_transporters?.flatMap((t) => t.vehicles || []) || [];
+      const existingVehicle = vehicles[0] || null;
+      const existingCost = existingVehicle?.cost_profile || null;
+      const transporter =
+        existingProfile?.transporter ||
+        bundle?.owned_transporters?.[0] ||
+        null;
+      const hasBusinessDetails = Boolean(
+        existingProfile?.emergency_contact_name ||
+          existingProfile?.emergency_contact_phone ||
+          transporter?.legal_name ||
+          transporter?.display_name ||
+          transporter?.registration_number ||
+          transporter?.tax_pin
+      );
+
+      const existingAvatar = bundle?.profile_image_url || "";
+      if (existingAvatar) {
+        setProfileImageUrl(existingAvatar);
+        setProfileImagePreview(existingAvatar);
+      }
+
+      if (existingProfile) {
+        setHasExistingProfile(true);
+        setProfile({
+          whatsapp_phone: bundle?.whatsapp_phone || "",
+          kra_pin: bundle?.kra_pin || "",
+          license_number: existingProfile.license_number || "",
+          license_class: existingProfile.license_class || "B",
+          license_expiry_date: existingProfile.license_expiry_date || "",
+          id_number:
+            existingProfile.id_number || bundle?.national_id_number || "",
+          years_experience:
+            existingProfile.years_experience != null
+              ? String(existingProfile.years_experience)
+              : "",
+          emergency_contact_name: existingProfile.emergency_contact_name || "",
+          emergency_contact_phone: existingProfile.emergency_contact_phone || "",
+          transporter_legal_name: transporter?.legal_name || "",
+          transporter_display_name: transporter?.display_name || "",
+          transporter_registration_number: transporter?.registration_number || "",
+          transporter_tax_pin: transporter?.tax_pin || "",
+        });
+      } else {
+        setProfile((prev) => ({
+          ...prev,
+          whatsapp_phone: bundle?.whatsapp_phone || prev.whatsapp_phone,
+          kra_pin: bundle?.kra_pin || prev.kra_pin,
+          id_number: bundle?.national_id_number || prev.id_number,
+          transporter_legal_name: bundle?.full_name || prev.transporter_legal_name,
+          transporter_display_name: bundle?.full_name || prev.transporter_display_name,
+        }));
+      }
+
+      if (existingVehicle) {
+        setVehicleId(existingVehicle.id);
+        const makeName = existingVehicle.make || "";
+        const modelName = existingVehicle.model || "";
+        // Leave IDs empty until the type catalog loads, then resolve to the same
+        // CatalogSelect options used during create (avoid forcing "Other").
+        setSelectedMakeId("");
+        setSelectedModelId("");
+        setVehicle({
+          vehicle_type_id: existingVehicle.vehicle_type_id || "",
+          registration_number: existingVehicle.registration_number || "",
+          make: makeName,
+          model: modelName,
+          year: existingVehicle.year != null ? String(existingVehicle.year) : "",
+          color: existingVehicle.color || "",
+          fuel_type: existingVehicle.fuel_type || "diesel",
+          payload_kg:
+            existingVehicle.payload_kg != null ? String(existingVehicle.payload_kg) : "",
+          cargo_volume_m3:
+            existingVehicle.cargo_volume_m3 != null
+              ? String(existingVehicle.cargo_volume_m3)
+              : "",
+        });
+      }
+
+      if (existingCost) {
+        setCost({
+          rate_per_km:
+            existingCost.rate_per_km != null ? String(existingCost.rate_per_km) : "",
+          fuel_consumption_km_per_liter:
+            existingCost.fuel_consumption_km_per_liter != null
+              ? String(existingCost.fuel_consumption_km_per_liter)
+              : "",
+          driver_cost_per_trip:
+            existingCost.driver_cost_per_trip != null
+              ? String(existingCost.driver_cost_per_trip)
+              : "",
+          maintenance_cost_per_km:
+            existingCost.maintenance_cost_per_km != null
+              ? String(existingCost.maintenance_cost_per_km)
+              : "",
+          tyre_cost_per_km:
+            existingCost.tyre_cost_per_km != null
+              ? String(existingCost.tyre_cost_per_km)
+              : "",
+          depreciation_cost_per_km:
+            existingCost.depreciation_cost_per_km != null
+              ? String(existingCost.depreciation_cost_per_km)
+              : "",
+          target_margin_pct:
+            existingCost.target_margin_pct != null
+              ? String(existingCost.target_margin_pct)
+              : "15",
+          min_trip_charge:
+            existingCost.min_trip_charge != null
+              ? String(existingCost.min_trip_charge)
+              : "",
+          loading_fee:
+            existingCost.loading_fee != null ? String(existingCost.loading_fee) : "",
+          offloading_fee:
+            existingCost.offloading_fee != null ? String(existingCost.offloading_fee) : "",
+        });
+      }
+
+      const existingImage = existingVehicle?.image_url || "";
+      const existingDocs = existingVehicle?.documents || [];
+      if (existingImage) {
+        setVehicleImageUrl(existingImage);
+        setImagePreview(existingImage);
+      }
+      setDocuments(existingDocs);
+
+      const complete = Boolean(
+        existingProfile?.license_number &&
+          existingAvatar &&
+          existingVehicle &&
+          existingCost?.rate_per_km != null &&
+          existingImage &&
+          existingDocs.length > 0
+      );
+      const status = existingProfile?.verification_status || "pending";
+      setSetupComplete(complete);
+      setVerificationStatus(status);
+
+      let resumeStep = 1;
+      if (requestedSetupStep) {
+        resumeStep = requestedSetupStep;
+        setView("wizard");
+      } else if (!existingAvatar) {
+        resumeStep = 1;
+        setView("wizard");
+      } else if (!existingProfile?.license_number) {
+        resumeStep = 2;
+        setView("wizard");
+      } else if (!hasBusinessDetails) {
+        resumeStep = 3;
+        setView("wizard");
+      } else if (!existingVehicle) {
+        resumeStep = 4;
+        setView("wizard");
+      } else if (!existingCost) {
+        resumeStep = 5;
+        setView("wizard");
+      } else if (!existingImage) {
+        resumeStep = 6;
+        setView("wizard");
+      } else if (!existingDocs.length) {
+        resumeStep = 7;
+        setView("wizard");
+      } else {
+        setView("summary");
+        resumeStep = TOTAL_STEPS;
+      }
+      setStep(resumeStep);
+      const reached = complete
+        ? TOTAL_STEPS
+        : Math.max(
+            resumeStep,
+            existingDocs.length
+              ? 7
+              : existingImage
+                ? 6
+                : existingCost
+                  ? 5
+                  : existingVehicle
+                    ? 4
+                    : hasBusinessDetails
+                      ? 4
+                      : existingProfile?.license_number
+                        ? 3
+                        : existingAvatar
+                          ? 2
+                          : 1
+          );
+      setMaxReachedStep(reached);
+
+      setUser((prev) => {
+        const nextUser = {
+          ...prev,
+          role: bundle.role || prev?.role,
+          profile_image_url: existingAvatar || prev?.profile_image_url || null,
+          has_driver_profile: Boolean(existingProfile),
+          driver_onboarding_complete: Boolean(existingProfile?.license_number),
+          verification_status: status,
+          driver_verified: status === "verified",
+        };
+        localStorage.setItem("user", JSON.stringify(nextUser));
+        window.dispatchEvent(new Event("lodit-auth-user"));
+        return nextUser;
+      });
+    };
+
     (async () => {
+      // Step deep-links only change the visible step — do not re-hit bootstrap.
+      if (bootstrapLoaded.current) {
+        if (requestedSetupStep) {
+          setStep(requestedSetupStep);
+          setMaxReachedStep((prev) => Math.max(prev, requestedSetupStep));
+          setView("wizard");
+        }
+        return;
+      }
+
+      const cached = readSetupBootstrapCache();
+      if (cached?.success && cached?.data) {
+        hydrateFromBootData(cached);
+        if (!cancelled) setBootstrapping(false);
+      } else {
+        setBootstrapping(true);
+      }
+
       try {
-        const [typesRes, meRes] = await Promise.all([
-          fetch("/api/vehicles/types", { headers: authHeaders() }),
-          fetch("/api/drivers/me", { headers: authHeaders() }),
-        ]);
-
-        const typesData = await typesRes.json().catch(() => ({}));
-        const types = typesRes.ok && typesData.success ? typesData.data || [] : [];
-        if (!cancelled) setVehicleTypes(types);
-
-        const meData = await meRes.json().catch(() => ({}));
+        const bootRes = await fetch("/api/drivers/setup-bootstrap", {
+          headers: authHeaders(),
+        });
+        const bootData = await bootRes.json().catch(() => ({}));
         if (cancelled) return;
 
-        if (meRes.status === 404 || meData.code === "DRIVER_ONBOARDING_REQUIRED") {
-          if (types[0]?.id) {
-            setVehicle((prev) => ({
-              ...prev,
-              vehicle_type_id: prev.vehicle_type_id || types[0].id,
-            }));
-          }
-          if (requestedSetupStep) {
-            setStep(requestedSetupStep);
-            setMaxReachedStep((prev) => Math.max(prev, requestedSetupStep));
-            setView("wizard");
+        if (!bootRes.ok || !bootData.success) {
+          if (!bootstrapLoaded.current) {
+            setView((prev) => (prev === "boot" ? "wizard" : prev));
           }
           return;
         }
 
-        if (!meRes.ok || !meData.success) return;
-
-        const bundle = meData.data;
-        const existingProfile = bundle?.driver_profile;
-        const vehicles =
-          bundle?.owned_transporters?.flatMap((t) => t.vehicles || []) || [];
-        const existingVehicle = vehicles[0] || null;
-        const existingCost = existingVehicle?.cost_profile || null;
-        const transporter =
-          existingProfile?.transporter ||
-          bundle?.owned_transporters?.[0] ||
-          null;
-        const hasBusinessDetails = Boolean(
-          existingProfile?.emergency_contact_name ||
-            existingProfile?.emergency_contact_phone ||
-            transporter?.legal_name ||
-            transporter?.display_name ||
-            transporter?.registration_number ||
-            transporter?.tax_pin
-        );
-
-        const existingAvatar = bundle?.profile_image_url || "";
-        if (existingAvatar) {
-          setProfileImageUrl(existingAvatar);
-          setProfileImagePreview(existingAvatar);
-        }
-
-        if (existingProfile) {
-          setHasExistingProfile(true);
-          setProfile({
-            whatsapp_phone: bundle?.whatsapp_phone || "",
-            kra_pin: bundle?.kra_pin || "",
-            license_number: existingProfile.license_number || "",
-            license_class: existingProfile.license_class || "B",
-            license_expiry_date: existingProfile.license_expiry_date || "",
-            id_number:
-              existingProfile.id_number || bundle?.national_id_number || "",
-            years_experience:
-              existingProfile.years_experience != null
-                ? String(existingProfile.years_experience)
-                : "",
-            emergency_contact_name: existingProfile.emergency_contact_name || "",
-            emergency_contact_phone: existingProfile.emergency_contact_phone || "",
-            transporter_legal_name: transporter?.legal_name || "",
-            transporter_display_name: transporter?.display_name || "",
-            transporter_registration_number: transporter?.registration_number || "",
-            transporter_tax_pin: transporter?.tax_pin || "",
-          });
-        } else {
-          setProfile((prev) => ({
-            ...prev,
-            whatsapp_phone: bundle?.whatsapp_phone || prev.whatsapp_phone,
-            kra_pin: bundle?.kra_pin || prev.kra_pin,
-            id_number: bundle?.national_id_number || prev.id_number,
-            transporter_legal_name: bundle?.full_name || prev.transporter_legal_name,
-            transporter_display_name: bundle?.full_name || prev.transporter_display_name,
-          }));
-        }
-
-        if (existingVehicle) {
-          setVehicleId(existingVehicle.id);
-          setVehicle({
-            vehicle_type_id: existingVehicle.vehicle_type_id || types[0]?.id || "",
-            registration_number: existingVehicle.registration_number || "",
-            make: existingVehicle.make || "",
-            model: existingVehicle.model || "",
-            year: existingVehicle.year != null ? String(existingVehicle.year) : "",
-            color: existingVehicle.color || "",
-            fuel_type: existingVehicle.fuel_type || "diesel",
-            payload_kg:
-              existingVehicle.payload_kg != null ? String(existingVehicle.payload_kg) : "",
-            cargo_volume_m3:
-              existingVehicle.cargo_volume_m3 != null
-                ? String(existingVehicle.cargo_volume_m3)
-                : "",
-          });
-        } else if (types[0]?.id) {
-          setVehicle((prev) => ({
-            ...prev,
-            vehicle_type_id: prev.vehicle_type_id || types[0].id,
-          }));
-        }
-
-        if (existingCost) {
-          setCost({
-            rate_per_km:
-              existingCost.rate_per_km != null ? String(existingCost.rate_per_km) : "",
-            fuel_consumption_km_per_liter:
-              existingCost.fuel_consumption_km_per_liter != null
-                ? String(existingCost.fuel_consumption_km_per_liter)
-                : "",
-            driver_cost_per_trip:
-              existingCost.driver_cost_per_trip != null
-                ? String(existingCost.driver_cost_per_trip)
-                : "",
-            maintenance_cost_per_km:
-              existingCost.maintenance_cost_per_km != null
-                ? String(existingCost.maintenance_cost_per_km)
-                : "",
-            tyre_cost_per_km:
-              existingCost.tyre_cost_per_km != null
-                ? String(existingCost.tyre_cost_per_km)
-                : "",
-            depreciation_cost_per_km:
-              existingCost.depreciation_cost_per_km != null
-                ? String(existingCost.depreciation_cost_per_km)
-                : "",
-            target_margin_pct:
-              existingCost.target_margin_pct != null
-                ? String(existingCost.target_margin_pct)
-                : "15",
-            min_trip_charge:
-              existingCost.min_trip_charge != null
-                ? String(existingCost.min_trip_charge)
-                : "",
-            loading_fee:
-              existingCost.loading_fee != null ? String(existingCost.loading_fee) : "",
-            offloading_fee:
-              existingCost.offloading_fee != null ? String(existingCost.offloading_fee) : "",
-          });
-        }
-
-        const existingImage = existingVehicle?.image_url || "";
-        const existingDocs = existingVehicle?.documents || [];
-        if (existingImage) {
-          setVehicleImageUrl(existingImage);
-          setImagePreview(existingImage);
-        }
-        setDocuments(existingDocs);
-
-        const complete = Boolean(
-          existingProfile?.license_number &&
-            existingAvatar &&
-            existingVehicle &&
-            existingCost?.rate_per_km != null &&
-            existingImage &&
-            existingDocs.length > 0
-        );
-        const status = existingProfile?.verification_status || "pending";
-        setSetupComplete(complete);
-        setVerificationStatus(status);
-
-        let resumeStep = 1;
-        if (requestedSetupStep) {
-          resumeStep = requestedSetupStep;
-          setView("wizard");
-        } else if (!existingAvatar) {
-          resumeStep = 1;
-          setView("wizard");
-        } else if (!existingProfile?.license_number) {
-          resumeStep = 2;
-          setView("wizard");
-        } else if (!hasBusinessDetails) {
-          resumeStep = 3;
-          setView("wizard");
-        } else if (!existingVehicle) {
-          resumeStep = 4;
-          setView("wizard");
-        } else if (!existingCost) {
-          resumeStep = 5;
-          setView("wizard");
-        } else if (!existingImage) {
-          resumeStep = 6;
-          setView("wizard");
-        } else if (!existingDocs.length) {
-          resumeStep = 7;
-          setView("wizard");
-        } else {
-          setView("summary");
-          resumeStep = TOTAL_STEPS;
-        }
-        setStep(resumeStep);
-        const reached = complete
-          ? TOTAL_STEPS
-          : Math.max(
-              resumeStep,
-              existingDocs.length
-                ? 7
-                : existingImage
-                  ? 6
-                  : existingCost
-                    ? 5
-                    : existingVehicle
-                      ? 4
-                      : hasBusinessDetails
-                        ? 4
-                        : existingProfile?.license_number
-                          ? 3
-                          : existingAvatar
-                            ? 2
-                            : 1
-            );
-        setMaxReachedStep(reached);
-
-        setUser((prev) => {
-          const nextUser = {
-            ...prev,
-            role: bundle.role || prev?.role,
-            profile_image_url: existingAvatar || prev?.profile_image_url || null,
-            has_driver_profile: Boolean(existingProfile),
-            driver_onboarding_complete: Boolean(existingProfile?.license_number),
-            verification_status: status,
-            driver_verified: status === "verified",
-          };
-          localStorage.setItem("user", JSON.stringify(nextUser));
-          window.dispatchEvent(new Event("lodit-auth-user"));
-          return nextUser;
-        });
+        writeSetupBootstrapCache(bootData);
+        hydrateFromBootData(bootData);
       } catch {
-        /* ignore */
+        /* On failure still enter wizard so the driver is not stuck on boot */
+        if (!cancelled && !bootstrapLoaded.current) {
+          setView((prev) => (prev === "boot" ? "wizard" : prev));
+        }
       } finally {
-        if (!cancelled) setLoadingExisting(false);
+        if (!cancelled) setBootstrapping(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-    // Hydrate when a specific step is requested from home cards / chips.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedSetupStep]);
 
   useEffect(() => {
-    if (!requestedSetupStep) return;
+    if (!requestedSetupStep || !bootstrapLoaded.current) return;
     setStep(requestedSetupStep);
     setMaxReachedStep((prev) => Math.max(prev, requestedSetupStep));
     setView("wizard");
   }, [requestedSetupStep]);
+
+  // While awaiting admin review, poll so verification flips live without refresh.
+  useEffect(() => {
+    if (!setupComplete) return undefined;
+    if (verificationStatus === "verified") return undefined;
+    if (!localStorage.getItem("token")) return undefined;
+
+    let cancelled = false;
+    let inFlight = false;
+
+    let lastStatus = verificationStatus;
+    const applyStatus = (status) => {
+      if (!status || cancelled || status === lastStatus) return;
+      lastStatus = status;
+
+      setVerificationStatus(status);
+      setUser((userPrev) => {
+        const nextUser = {
+          ...userPrev,
+          verification_status: status,
+          driver_verified: status === "verified",
+        };
+        localStorage.setItem("user", JSON.stringify(nextUser));
+        window.dispatchEvent(new Event("lodit-auth-user"));
+        return nextUser;
+      });
+      clearSetupBootstrapCache();
+
+      if (status === "verified") {
+        Swal.fire({
+          icon: "success",
+          title: "Account verified",
+          text: "An admin approved your account. You can now receive jobs.",
+          confirmButtonColor: HOME.gold,
+          timer: 2400,
+          showConfirmButton: false,
+        });
+      }
+    };
+
+    const tick = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      inFlight = true;
+      try {
+        const res = await fetch("/api/drivers/me/stats", { headers: authHeaders() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) return;
+        const status =
+          data.data?.readiness?.verification_status ||
+          data.data?.kpis?.verification_status ||
+          null;
+        applyStatus(status);
+      } catch {
+        /* next tick retries */
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void tick();
+    const id = window.setInterval(tick, 8000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [setupComplete, verificationStatus]);
+
+  // One fetch per vehicle type — cascade after that is local/instant.
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedTypeCode) {
+      setCatalogTree(null);
+      setCatalogTreeLoading(false);
+      return undefined;
+    }
+
+    const resolveMakeModel = (tree) => {
+      const makeName = String(vehicle.make || "").trim();
+      const modelName = String(vehicle.model || "").trim();
+      if (!makeName) {
+        setSelectedMakeId("");
+        setSelectedModelId("");
+        return;
+      }
+      const match = (tree.makes || []).find(
+        (m) => m.name.toLowerCase() === makeName.toLowerCase()
+      );
+      if (!match) {
+        setSelectedMakeId(CATALOG_OTHER);
+        setSelectedModelId(modelName ? CATALOG_OTHER : "");
+        return;
+      }
+      setSelectedMakeId(match.id);
+      if (!modelName) {
+        setSelectedModelId("");
+        return;
+      }
+      const modelMatch = (match.models || []).find(
+        (m) => m.name.toLowerCase() === modelName.toLowerCase()
+      );
+      setSelectedModelId(modelMatch ? modelMatch.id : CATALOG_OTHER);
+    };
+
+    const cached = catalogTreeMemory.get(selectedTypeCode);
+    if (cached) {
+      setCatalogTree(cached);
+      setCatalogTreeLoading(false);
+      resolveMakeModel(cached);
+      return undefined;
+    }
+
+    (async () => {
+      setCatalogTreeLoading(true);
+      try {
+        const tree = await fetchCatalogTree(selectedTypeCode, authHeaders());
+        if (cancelled) return;
+        setCatalogTree(tree);
+        resolveMakeModel(tree);
+      } catch {
+        if (!cancelled) setCatalogTree({ type: selectedTypeCode, makes: [] });
+      } finally {
+        if (!cancelled) setCatalogTreeLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTypeCode]);
+
+  // When model/year already set (reload), fill empty payload/cargo from catalog.
+  useEffect(() => {
+    if (!useCatalogSpecs || !catalogSpecs.length) return;
+    const y = Number(vehicle.year);
+    if (!Number.isFinite(y)) return;
+    if (String(vehicle.payload_kg || "").trim()) return;
+    const match = catalogSpecs.find(
+      (s) => y >= Number(s.year_from) && y <= Number(s.year_to)
+    );
+    if (match) applySpecFields(match);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedModelId, catalogSpecs]);
 
   const stepTitle = useMemo(() => {
     if (step === 1) return "Profile photo";
@@ -969,7 +1698,7 @@ export default function DriverSetup() {
     if (step === 3) return "Contacts & business";
     if (step === 4) return "Your vehicle";
     if (step === 5) return "Cost calculation";
-    if (step === 6) return "Vehicle image";
+    if (step === 6) return "Vehicle photo & color";
     return "Vehicle documents";
   }, [step]);
 
@@ -1053,6 +1782,28 @@ export default function DriverSetup() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const markLocalPendingReview = (apiFlagged) => {
+    const wasApprovedOrRejected =
+      verificationStatus === "verified" || verificationStatus === "rejected";
+    if (!apiFlagged && !(setupComplete && wasApprovedOrRejected)) {
+      clearSetupBootstrapCache();
+      return false;
+    }
+    setVerificationStatus("pending");
+    setUser((prev) => {
+      const next = {
+        ...prev,
+        verification_status: "pending",
+        driver_verified: false,
+      };
+      localStorage.setItem("user", JSON.stringify(next));
+      window.dispatchEvent(new Event("lodit-auth-user"));
+      return next;
+    });
+    clearSetupBootstrapCache();
+    return true;
   };
 
   const continuePhotoStep = async () => {
@@ -1178,13 +1929,16 @@ export default function DriverSetup() {
       localStorage.setItem("user", JSON.stringify(nextUser));
       window.dispatchEvent(new Event("lodit-auth-user"));
       setHasExistingProfile(true);
+      const needsReview = markLocalPendingReview(Boolean(data.review_required));
       if (setupComplete) {
         await Swal.fire({
           icon: "success",
-          title: "Profile updated",
-          text: "Your driver profile and photo were saved.",
+          title: needsReview ? "Saved — pending review" : "Profile updated",
+          text: needsReview
+            ? "Your changes were saved. An admin must verify your account again before you can receive jobs."
+            : "Your driver profile and photo were saved.",
           confirmButtonColor: HOME.gold,
-          timer: 1600,
+          timer: needsReview ? 2200 : 1600,
           showConfirmButton: false,
         });
         setView("summary");
@@ -1235,13 +1989,16 @@ export default function DriverSetup() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Could not save vehicle");
       if (!vehicleId && data.data?.id) setVehicleId(data.data.id);
+      const needsReview = markLocalPendingReview(Boolean(data.review_required));
       if (setupComplete) {
         await Swal.fire({
           icon: "success",
-          title: "Vehicle updated",
-          text: "Your vehicle details were saved.",
+          title: needsReview ? "Saved — pending review" : "Vehicle updated",
+          text: needsReview
+            ? "Vehicle changes saved. An admin must verify your account again before you can receive jobs."
+            : "Your vehicle details were saved.",
           confirmButtonColor: HOME.gold,
-          timer: 1600,
+          timer: needsReview ? 2200 : 1600,
           showConfirmButton: false,
         });
         setView("summary");
@@ -1343,13 +2100,16 @@ export default function DriverSetup() {
           saved.offloading_fee != null ? String(saved.offloading_fee) : cost.offloading_fee,
       });
 
+      const needsReview = markLocalPendingReview(Boolean(data.review_required));
       if (setupComplete) {
         await Swal.fire({
           icon: "success",
-          title: "Costs updated",
-          text: "Your cost calculation changes were saved.",
+          title: needsReview ? "Saved — pending review" : "Costs updated",
+          text: needsReview
+            ? "Cost changes saved. An admin must verify your account again before you can receive jobs."
+            : "Your cost calculation changes were saved.",
           confirmButtonColor: HOME.gold,
-          timer: 1600,
+          timer: needsReview ? 2200 : 1600,
           showConfirmButton: false,
         });
         setView("summary");
@@ -1372,6 +2132,47 @@ export default function DriverSetup() {
     setImageFile(null);
     setImagePreview("");
     setVehicleImageUrl("");
+    setDetectedColor(null);
+    setColorDetecting(false);
+    colorDetectSeq.current += 1;
+  };
+
+  const analyzeVehicleColor = async (previewUrl, { autoApply = true, force = false } = {}) => {
+    if (!previewUrl) return;
+    const seq = ++colorDetectSeq.current;
+    setColorDetecting(true);
+    try {
+      const result = await detectVehicleColorFromImage(previewUrl, VEHICLE_COLORS);
+      if (seq !== colorDetectSeq.current) return;
+      if (!result?.name) {
+        setDetectedColor(null);
+        return;
+      }
+      setDetectedColor(result);
+      if (autoApply) {
+        const confident = result.confidence >= 0.42;
+        setVehicle((v) => {
+          if (!force && String(v.color || "").trim()) return v;
+          if (!confident && !force) return v;
+          return { ...v, color: result.name };
+        });
+      }
+    } catch {
+      if (seq === colorDetectSeq.current) setDetectedColor(null);
+    } finally {
+      if (seq === colorDetectSeq.current) setColorDetecting(false);
+    }
+  };
+
+  const onVehicleImagePicked = (file) => {
+    if (!file) return;
+    const previewUrl = URL.createObjectURL(file);
+    setImageFile(file);
+    setImagePreview(previewUrl);
+    // Fresh photo: clear prior colour so analysis can suggest the new one
+    setVehicle((v) => ({ ...v, color: "" }));
+    setDetectedColor(null);
+    analyzeVehicleColor(previewUrl, { autoApply: true, force: true });
   };
 
   const deleteImage = async () => {
@@ -1404,6 +2205,7 @@ export default function DriverSetup() {
 
       clearLocalImage();
       if (setupComplete) setSetupComplete(false);
+      markLocalPendingReview(Boolean(data.review_required));
 
       await Swal.fire({
         icon: "success",
@@ -1436,6 +2238,16 @@ export default function DriverSetup() {
       setStep(4);
       return;
     }
+    const colorName = String(vehicle.color || "").trim();
+    if (!colorName) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Color required",
+        text: "Pick the main exterior color of your vehicle.",
+        confirmButtonColor: HOME.gold,
+      });
+      return;
+    }
     if (!imageFile && !vehicleImageUrl) {
       await Swal.fire({
         icon: "warning",
@@ -1445,47 +2257,50 @@ export default function DriverSetup() {
       });
       return;
     }
-    if (!imageFile && vehicleImageUrl) {
-      if (setupComplete) {
-        await Swal.fire({
-          icon: "success",
-          title: "Image saved",
-          text: "Your vehicle image is already on file.",
-          confirmButtonColor: HOME.gold,
-          timer: 1400,
-          showConfirmButton: false,
-        });
-        setView("summary");
-      } else {
-        setStep(7);
-      }
-      return;
-    }
 
     setBusy(true);
     try {
-      const form = new FormData();
-      form.append("image", imageFile);
-      const res = await fetch(`/api/vehicles/${vehicleId}/image`, {
-        method: "POST",
-        headers: authHeaders(true),
-        body: form,
+      const colorRes = await fetch(`/api/vehicles/${vehicleId}`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ color: colorName }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Could not upload image");
+      const colorData = await colorRes.json();
+      if (!colorRes.ok || !colorData.success) {
+        throw new Error(colorData.message || "Could not save vehicle color");
+      }
 
-      const url = data.data?.image_url || "";
-      setVehicleImageUrl(url);
-      setImagePreview(url);
-      setImageFile(null);
+      let imageReviewRequired = false;
+      if (imageFile) {
+        const form = new FormData();
+        form.append("image", imageFile);
+        const res = await fetch(`/api/vehicles/${vehicleId}/image`, {
+          method: "POST",
+          headers: authHeaders(true),
+          body: form,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || "Could not upload image");
 
+        const url = data.data?.image_url || "";
+        setVehicleImageUrl(url);
+        setImagePreview(url);
+        setImageFile(null);
+        imageReviewRequired = Boolean(data.review_required);
+      }
+
+      const needsReview = markLocalPendingReview(
+        Boolean(colorData.review_required) || imageReviewRequired
+      );
       if (setupComplete) {
         await Swal.fire({
           icon: "success",
-          title: "Image updated",
-          text: "Your vehicle photo was saved.",
+          title: needsReview ? "Saved — pending review" : "Photo & color saved",
+          text: needsReview
+            ? "Photo and color saved. An admin must verify your account again before you can receive jobs."
+            : "Your vehicle photo and color were updated.",
           confirmButtonColor: HOME.gold,
-          timer: 1600,
+          timer: needsReview ? 2200 : 1600,
           showConfirmButton: false,
         });
         setView("summary");
@@ -1495,7 +2310,7 @@ export default function DriverSetup() {
     } catch (err) {
       await Swal.fire({
         icon: "error",
-        title: "Image upload failed",
+        title: "Could not save photo",
         text: err.message,
         confirmButtonColor: HOME.gold,
       });
@@ -1545,13 +2360,16 @@ export default function DriverSetup() {
       setDocFile(null);
       setDocNumber("");
       setDocExpiresAt("");
+      const needsReview = markLocalPendingReview(Boolean(data.review_required));
 
       await Swal.fire({
         icon: "success",
-        title: "Document uploaded",
-        text: "Document added to your vehicle setup.",
+        title: needsReview ? "Uploaded — pending review" : "Document uploaded",
+        text: needsReview
+          ? "Document added. An admin must verify your account again before you can receive jobs."
+          : "Document added to your vehicle setup.",
         confirmButtonColor: HOME.gold,
-        timer: 1400,
+        timer: needsReview ? 2200 : 1400,
         showConfirmButton: false,
       });
     } catch (err) {
@@ -1581,6 +2399,7 @@ export default function DriverSetup() {
     setSetupComplete(true);
     setVerificationStatus((prev) => prev || "pending");
     setView("summary");
+    clearSetupBootstrapCache();
 
     await Swal.fire({
       icon: "success",
@@ -1612,7 +2431,7 @@ export default function DriverSetup() {
     step === 7
       ? "Finish setup"
       : step === 6
-        ? "Save image & continue"
+        ? "Save photo & continue"
         : step === 1 || step === 2
           ? "Continue"
           : "Save & continue";
@@ -1626,6 +2445,16 @@ export default function DriverSetup() {
     setHelpOpen(false);
   }, [step]);
 
+  // If they already have a saved photo but no color yet, suggest from that image.
+  useEffect(() => {
+    if (step !== 6) return;
+    if (String(vehicle.color || "").trim()) return;
+    const src = imagePreview || vehicleImageUrl;
+    if (!src || detectedColor || colorDetecting) return;
+    analyzeVehicleColor(src, { autoApply: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, imagePreview, vehicleImageUrl]);
+
   const goToStep = (n) => {
     const next = Math.min(TOTAL_STEPS, Math.max(1, Number(n) || 1));
     setStep(next);
@@ -1636,23 +2465,182 @@ export default function DriverSetup() {
     goToStep(n);
   };
 
-  if (loadingExisting) {
+  const isSummary = view === "summary";
+  const isBoot = view === "boot" || bootstrapping;
+
+  if (isBoot) {
+    const sk = { bgcolor: "rgba(11,31,58,0.06)" };
     return (
       <Box
         sx={{
           width: "100%",
+          maxWidth: "100%",
+          boxSizing: "border-box",
+          px: { xs: 1, sm: 1.5, md: 2 },
+          pt: 0.25,
+          pb: { xs: 1, sm: 1.5, md: 2 },
+          display: "flex",
+          flexDirection: "column",
+          fontFamily: HOME.fontBody,
+          color: HOME.navyDeep,
           minHeight: { xs: "calc(100dvh - 64px)", sm: "calc(100dvh - 72px)" },
-          display: "grid",
-          placeItems: "center",
-          bgcolor: "#F4F7FB",
+          height: { xs: "calc(100dvh - 64px)", sm: "calc(100dvh - 72px)" },
+          overflow: "hidden",
+          background: `
+            radial-gradient(ellipse 70% 45% at 100% 0%, rgba(241,90,34,0.12) 0%, transparent 55%),
+            radial-gradient(ellipse 55% 40% at 0% 100%, rgba(22,50,90,0.1) 0%, transparent 50%),
+            linear-gradient(180deg, #F4F7FB 0%, #EEF2F7 100%)
+          `,
         }}
       >
-        <CircularProgress sx={{ color: HOME.gold }} />
+        <Box
+          sx={{
+            width: "100%",
+            flex: 1,
+            minHeight: 0,
+            boxSizing: "border-box",
+            px: { xs: 1.15, sm: 1.5, md: 1.75, lg: 2 },
+            pt: { xs: 0.75, sm: 0.85, md: 1 },
+            pb: { xs: 1.15, sm: 1.5, md: 1.75, lg: 2 },
+            borderRadius: { xs: 2.5, sm: 3.5 },
+            bgcolor: "rgba(255,255,255,0.82)",
+            border: "1px solid rgba(11,31,58,0.07)",
+            display: "grid",
+            gridTemplateRows: "auto minmax(0, 1fr) auto",
+            gap: { xs: 0.75, md: 1 },
+            overflow: "hidden",
+          }}
+        >
+          {/* Header — matches real step title + step chips row */}
+          <Stack
+            direction={{ xs: "column", md: "row" }}
+            spacing={{ xs: 1, md: 1.5 }}
+            alignItems={{ md: "center" }}
+            justifyContent="space-between"
+            sx={{ width: "100%", flexShrink: 0 }}
+          >
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              <Skeleton variant="text" animation="wave" width={92} height={12} sx={sk} />
+              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.35 }}>
+                <Skeleton
+                  variant="rounded"
+                  animation="wave"
+                  sx={{ width: { xs: 180, sm: 260 }, height: { xs: 24, sm: 28 }, borderRadius: 1.5, ...sk }}
+                />
+                <Skeleton
+                  variant="circular"
+                  animation="wave"
+                  width={28}
+                  height={28}
+                  sx={sk}
+                />
+              </Stack>
+            </Box>
+            <Stack
+              direction="row"
+              spacing={{ xs: 0.75, sm: 1 }}
+              sx={{ width: { xs: "100%", md: "auto" }, justifyContent: { xs: "space-between", sm: "flex-start" } }}
+              useFlexGap
+              flexWrap="nowrap"
+            >
+              {STEP_META.map((item) => (
+                <Skeleton
+                  key={item.n}
+                  variant="rounded"
+                  animation="wave"
+                  sx={{
+                    width: { xs: 34, sm: 72 },
+                    height: { xs: 34, sm: 30 },
+                    borderRadius: 999,
+                    flexShrink: 0,
+                    ...sk,
+                  }}
+                />
+              ))}
+            </Stack>
+          </Stack>
+
+          {/* Body — full-height form grid like the live setup card */}
+          <Box
+            sx={{
+              width: "100%",
+              minWidth: 0,
+              minHeight: 0,
+              height: "100%",
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "repeat(2, minmax(0, 1fr))",
+                sm: "repeat(2, minmax(0, 1fr))",
+                md: "repeat(3, minmax(0, 1fr))",
+              },
+              columnGap: { xs: 0.9, sm: 1.15, md: 1.35 },
+              rowGap: { xs: 1.15, sm: 1.3, md: 1.4 },
+              alignContent: { xs: "start", md: "space-evenly" },
+              px: { xs: 0.5, sm: 1, md: 1.25 },
+              pt: { xs: 1.35, sm: 1.5, md: 1.75 },
+              pb: { xs: 0.75, md: 1 },
+            }}
+          >
+            {Array.from({ length: 12 }).map((_, i) => (
+              <Box key={i} sx={{ minWidth: 0 }}>
+                <Skeleton
+                  variant="text"
+                  animation="wave"
+                  width="42%"
+                  height={12}
+                  sx={{ mb: 0.55, ...sk }}
+                />
+                <Skeleton
+                  variant="rounded"
+                  animation="wave"
+                  sx={{
+                    height: 44,
+                    width: "100%",
+                    borderRadius: 1.75,
+                    ...sk,
+                  }}
+                />
+              </Box>
+            ))}
+          </Box>
+
+          {/* Footer — Previous + primary CTA */}
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.25}
+            sx={{
+              width: "100%",
+              flexShrink: 0,
+              pt: { xs: 0.5, md: 0.35 },
+              borderTop: "1px solid rgba(11,31,58,0.06)",
+            }}
+          >
+            <Skeleton
+              variant="rounded"
+              animation="wave"
+              sx={{
+                width: { xs: "100%", sm: 120 },
+                height: 40,
+                borderRadius: 2.25,
+                ...sk,
+              }}
+            />
+            <Skeleton
+              variant="rounded"
+              animation="wave"
+              sx={{
+                width: { xs: "100%", sm: 168 },
+                height: 40,
+                borderRadius: 2.25,
+                ml: { sm: "auto" },
+                bgcolor: "rgba(241,90,34,0.16)",
+              }}
+            />
+          </Stack>
+        </Box>
       </Box>
     );
   }
-
-  const isSummary = view === "summary";
 
   return (
     <Box
@@ -1660,15 +2648,18 @@ export default function DriverSetup() {
         width: "100%",
         maxWidth: "100%",
         boxSizing: "border-box",
-        p: isSummary ? { xs: 0, sm: 1.5, md: 2 } : "19px",
+        /* Tight gap under the fixed navbar */
+        px: { xs: 1, sm: 1.5, md: 2 },
+        pt: 0.25,
+        pb: isSummary ? 3 : { xs: 1, sm: 1.5, md: 2 },
         display: "flex",
         flexDirection: "column",
         fontFamily: HOME.fontBody,
         color: HOME.navyDeep,
+        /* Lock wizard to the viewport — no page/card scroll; content is densified to fit */
         minHeight: { xs: "calc(100dvh - 64px)", sm: "calc(100dvh - 72px)" },
-        height: isSummary ? "auto" : { md: "calc(100dvh - 72px)" },
-        overflowX: "hidden",
-        overflowY: isSummary ? "visible" : "hidden",
+        height: isSummary ? "auto" : { xs: "calc(100dvh - 64px)", sm: "calc(100dvh - 72px)" },
+        overflow: isSummary ? "visible" : "hidden",
         background: `
           radial-gradient(ellipse 70% 45% at 100% 0%, rgba(241,90,34,0.12) 0%, transparent 55%),
           radial-gradient(ellipse 55% 40% at 0% 100%, rgba(22,50,90,0.1) 0%, transparent 50%),
@@ -1683,109 +2674,97 @@ export default function DriverSetup() {
           minHeight: 0,
           minWidth: 0,
           boxSizing: "border-box",
-          p: isSummary
-            ? { xs: 1.5, sm: 2, md: 2.5 }
-            : { xs: 2.25, sm: 2.75, md: 3, lg: 3.5 },
-          borderRadius: isSummary ? { xs: 0, sm: 4 } : 4,
+          px: isSummary ? { xs: 1.5, sm: 2, md: 2.5 } : { xs: 1.15, sm: 1.5, md: 1.75, lg: 2 },
+          pt: isSummary ? { xs: 1, sm: 1.15, md: 1.25 } : { xs: 0.75, sm: 0.85, md: 1 },
+          pb: isSummary ? { xs: 1.5, sm: 2, md: 2.5 } : { xs: 1.15, sm: 1.5, md: 1.75, lg: 2 },
+          borderRadius: isSummary ? { xs: 0, sm: 4 } : { xs: 2.5, sm: 3.5 },
           bgcolor: "rgba(255,255,255,0.82)",
           border: "1px solid rgba(11,31,58,0.07)",
           display: "grid",
-          gridTemplateRows: isSummary
-            ? "auto 1fr auto"
-            : { xs: "auto auto auto", md: "auto 1fr auto" },
-          gap: { xs: 1.5, md: 2 },
-          overflow: isSummary ? "visible" : { xs: "auto", md: "hidden" },
-          scrollbarWidth: "none",
-          "&::-webkit-scrollbar": { display: "none" },
+          /* Header | body | actions — no vertical scroll inside the card */
+          gridTemplateRows: "auto minmax(0, 1fr) auto",
+          gap: { xs: 0.75, md: 1 },
+          overflow: isSummary ? "visible" : "hidden",
         }}
       >
         <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={{ xs: 1.25, md: 2 }}
-          alignItems={{ md: "center" }}
-          justifyContent="space-between"
-          sx={{ width: "100%" }}
+          spacing={{ xs: 1, md: 1.25 }}
+          sx={{ width: "100%", flexShrink: 0, minWidth: 0 }}
         >
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography
-              sx={{
-                fontSize: "0.7rem",
-                fontWeight: 700,
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-                color: HOME.inkSoft,
-                mb: 0.35,
-              }}
-            >
-              {isSummary ? "Setup overview" : `Step ${step} of ${TOTAL_STEPS}`}
-            </Typography>
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={0.75}
-              sx={{ minWidth: 0 }}
-            >
-              <Typography
-                sx={{
-                  fontFamily: HOME.fontDisplay,
-                  fontWeight: 800,
-                  fontSize: { xs: "1.35rem", sm: "1.55rem", md: "1.7rem" },
-                  lineHeight: 1.15,
-                  letterSpacing: "-0.02em",
-                  minWidth: 0,
-                }}
-              >
-                {isSummary ? "Your driver setup" : stepTitle}
-              </Typography>
-              {!isSummary ? (
-                <Tooltip title="What to fill on this step">
-                  <IconButton
-                    size="small"
-                    onClick={() => setHelpOpen(true)}
-                    aria-label="Step information"
-                    sx={{
-                      color: HOME.gold,
-                      bgcolor: "rgba(241,90,34,0.1)",
-                      border: "1px solid rgba(241,90,34,0.18)",
-                      width: 34,
-                      height: 34,
-                      flexShrink: 0,
-                      "&:hover": {
-                        bgcolor: "rgba(241,90,34,0.18)",
-                        color: HOME.navyDeep,
-                      },
-                    }}
-                  >
-                    <InfoOutlinedIcon sx={{ fontSize: 18 }} />
-                  </IconButton>
-                </Tooltip>
-              ) : null}
-            </Stack>
+          <Box sx={{ width: "100%", minWidth: 0 }}>
             {!isSummary ? (
-              <Typography
-                sx={{
-                  mt: 0.6,
-                  color: HOME.inkMuted,
-                  fontSize: { xs: "0.9rem", md: "0.95rem" },
-                  lineHeight: 1.5,
-                }}
-              >
-                GPS keeps updating in the background while you finish this step.
-              </Typography>
-            ) : null}
+              <>
+                <Typography
+                  sx={{
+                    fontSize: "0.62rem",
+                    fontWeight: 700,
+                    letterSpacing: "0.12em",
+                    textTransform: "uppercase",
+                    color: HOME.inkSoft,
+                    mb: 0.15,
+                  }}
+                >
+                  {bootstrapping
+                    ? "Loading your setup…"
+                    : `Step ${step} of ${TOTAL_STEPS}`}
+                </Typography>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  spacing={0.75}
+                  sx={{ minWidth: 0 }}
+                >
+                  <Typography
+                    sx={{
+                      fontFamily: HOME.fontDisplay,
+                      fontWeight: 800,
+                      fontSize: { xs: "1.1rem", sm: "1.25rem", md: "1.35rem" },
+                      lineHeight: 1.15,
+                      letterSpacing: "-0.02em",
+                      minWidth: 0,
+                    }}
+                    noWrap
+                  >
+                    {stepTitle}
+                  </Typography>
+                  <Tooltip title="What to fill on this step">
+                    <IconButton
+                      size="small"
+                      onClick={() => setHelpOpen(true)}
+                      aria-label="Step information"
+                      sx={{
+                        color: HOME.gold,
+                        bgcolor: "rgba(241,90,34,0.1)",
+                        border: "1px solid rgba(241,90,34,0.18)",
+                        width: 28,
+                        height: 28,
+                        flexShrink: 0,
+                        "&:hover": {
+                          bgcolor: "rgba(241,90,34,0.18)",
+                          color: HOME.navyDeep,
+                        },
+                      }}
+                    >
+                      <InfoOutlinedIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+              </>
+              ) : null}
           </Box>
 
           {!isSummary ? (
             <Stack
               direction="row"
               spacing={{ xs: 0.75, sm: 1 }}
+              alignItems="center"
               sx={{
-                width: { xs: "100%", md: "auto" },
+                width: "100%",
                 flexShrink: 0,
                 justifyContent: { xs: "space-between", sm: "flex-start" },
+                flexWrap: { xs: "nowrap", sm: "wrap" },
               }}
               useFlexGap
-              flexWrap={{ xs: "nowrap", sm: "wrap" }}
             >
               {STEP_META.map((item) => {
                 const active = step === item.n;
@@ -1809,13 +2788,13 @@ export default function DriverSetup() {
                         alignItems: "center",
                         justifyContent: "center",
                         gap: 0.55,
-                        px: { xs: 0, sm: 1.1 },
-                        py: { xs: 0, sm: 0.65 },
-                        width: { xs: 42, sm: "auto" },
-                        height: { xs: 42, sm: "auto" },
+                        px: { xs: 0, sm: 0.9 },
+                        py: { xs: 0, sm: 0.45 },
+                        width: { xs: 34, sm: "auto" },
+                        height: { xs: 34, sm: "auto" },
                         borderRadius: 999,
                         textAlign: "center",
-                        fontSize: { sm: "0.75rem" },
+                        fontSize: { sm: "0.7rem" },
                         fontWeight: 800,
                         bgcolor: active
                           ? HOME.navyDeep
@@ -1857,24 +2836,7 @@ export default function DriverSetup() {
                 );
               })}
             </Stack>
-          ) : (
-            <Box
-              sx={{
-                px: 1.5,
-                py: 1,
-                borderRadius: 999,
-                bgcolor: statusInfo.bg,
-                border: `1px solid ${statusInfo.border}`,
-                color: statusInfo.color,
-                fontWeight: 800,
-                fontSize: "0.82rem",
-                whiteSpace: "nowrap",
-                alignSelf: { xs: "flex-start", md: "center" },
-              }}
-            >
-              {statusInfo.label}
-            </Box>
-          )}
+          ) : null}
         </Stack>
 
         <Box
@@ -1882,53 +2844,143 @@ export default function DriverSetup() {
             width: "100%",
             minWidth: 0,
             minHeight: 0,
+            height: "100%",
             display: "flex",
-            alignItems: isSummary ? "stretch" : { xs: "flex-start", md: "center" },
+            alignItems: "stretch",
             justifyContent: "center",
-            overflowY: isSummary ? "visible" : { xs: "auto", md: "auto" },
-            overflowX: "hidden",
-            scrollbarWidth: "none",
-            "&::-webkit-scrollbar": { display: "none" },
-            py: isSummary ? 0 : { xs: 0.75, md: 1 },
+            /* No vertical scroll — densified fields must fit inside the card */
+            overflow: isSummary ? "visible" : "hidden",
+            py: isSummary ? 0 : { xs: 0.5, md: 0.75 },
+            px: 0.25,
+            "& > *": {
+              width: "100%",
+              maxWidth: "100%",
+              minHeight: 0,
+              ...(isSummary ? null : { height: "100%" }),
+            },
           }}
         >
           {isSummary ? (
             <Stack spacing={{ xs: 1.25, md: 1.5 }} sx={{ width: "100%", minWidth: 0 }}>
               <Box
                 sx={{
+                  position: "relative",
                   width: "100%",
                   boxSizing: "border-box",
-                  p: { xs: 2, md: 2.5 },
+                  p: { xs: 1.75, md: 2 },
                   borderRadius: { xs: 0, sm: 3 },
+                  overflow: "hidden",
                   background: HOME.navyGradient,
                   color: "#fff",
+                  border: "1px solid rgba(255,255,255,0.08)",
+                  boxShadow: "0 16px 40px rgba(6,20,40,0.22)",
+                  "&::before": {
+                    content: '""',
+                    position: "absolute",
+                    inset: 0,
+                    background: `
+                      radial-gradient(ellipse 70% 80% at 100% 0%, rgba(241,90,34,0.22) 0%, transparent 55%),
+                      radial-gradient(ellipse 50% 60% at 0% 100%, rgba(255,255,255,0.08) 0%, transparent 50%)
+                    `,
+                    pointerEvents: "none",
+                  },
                 }}
               >
-                <Typography
-                  sx={{
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    letterSpacing: "0.12em",
-                    textTransform: "uppercase",
-                    color: "rgba(255,255,255,0.6)",
-                    mb: 0.75,
-                  }}
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  alignItems="center"
+                  justifyContent="space-between"
+                  sx={{ position: "relative", zIndex: 1, width: "100%" }}
                 >
-                  Account status
-                </Typography>
-                <Typography
-                  sx={{
-                    fontFamily: HOME.fontDisplay,
-                    fontWeight: 800,
-                    fontSize: { xs: "1.25rem", md: "1.45rem" },
-                    mb: 0.75,
-                  }}
-                >
-                  {statusInfo.label}
-                </Typography>
-                <Typography sx={{ color: "rgba(255,255,255,0.78)", lineHeight: 1.55 }}>
-                  {statusInfo.detail}
-                </Typography>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    alignItems="flex-start"
+                    sx={{ minWidth: 0, flex: 1 }}
+                  >
+                    <Box
+                      sx={{
+                        width: 42,
+                        height: 42,
+                        borderRadius: "14px",
+                        flexShrink: 0,
+                        display: "grid",
+                        placeItems: "center",
+                        bgcolor: "rgba(255,255,255,0.12)",
+                        border: "1px solid rgba(255,255,255,0.16)",
+                        color: statusInfo.accent,
+                      }}
+                    >
+                      {verificationStatus === "verified" ? (
+                        <CheckCircleRoundedIcon sx={{ fontSize: 22 }} />
+                      ) : verificationStatus === "rejected" ? (
+                        <CancelRoundedIcon sx={{ fontSize: 22 }} />
+                      ) : (
+                        <HourglassTopRoundedIcon sx={{ fontSize: 22 }} />
+                      )}
+                    </Box>
+
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography
+                        sx={{
+                          fontSize: "0.65rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.14em",
+                          textTransform: "uppercase",
+                          color: "rgba(255,255,255,0.55)",
+                          mb: 0.45,
+                        }}
+                      >
+                        Account status
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontFamily: HOME.fontDisplay,
+                          fontWeight: 800,
+                          fontSize: { xs: "1.05rem", md: "1.15rem" },
+                          letterSpacing: "-0.02em",
+                          lineHeight: 1.2,
+                          color: "#fff",
+                        }}
+                      >
+                        {verificationStatus === "verified"
+                          ? "Live ready"
+                          : verificationStatus === "rejected"
+                            ? "Action needed"
+                            : "In review"}
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <Box
+                    sx={{
+                      px: 1.5,
+                      py: 0.85,
+                      borderRadius: 999,
+                      bgcolor: "rgba(255,255,255,0.14)",
+                      border: "1px solid rgba(255,255,255,0.22)",
+                      color: "#fff",
+                      fontWeight: 800,
+                      fontSize: "0.78rem",
+                      whiteSpace: "nowrap",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 0.6,
+                      flexShrink: 0,
+                      alignSelf: { xs: "flex-start", sm: "center" },
+                    }}
+                  >
+                    {verificationStatus === "verified" ? (
+                      <CheckCircleRoundedIcon sx={{ fontSize: 16, color: HOME.gold }} />
+                    ) : verificationStatus === "rejected" ? (
+                      <CancelRoundedIcon sx={{ fontSize: 16 }} />
+                    ) : (
+                      <HourglassTopRoundedIcon sx={{ fontSize: 16 }} />
+                    )}
+                    {statusInfo.label}
+                  </Box>
+                </Stack>
               </Box>
 
               <SummarySection
@@ -2010,7 +3062,6 @@ export default function DriverSetup() {
                 <SummaryItem label="Make" value={vehicle.make} />
                 <SummaryItem label="Model" value={vehicle.model} />
                 <SummaryItem label="Year" value={vehicle.year} />
-                <SummaryItem label="Color" value={vehicle.color} />
                 <SummaryItem label="Fuel" value={vehicle.fuel_type} />
                 <SummaryItem label="Payload (kg)" value={vehicle.payload_kg} />
                 <SummaryItem label="Cargo volume (m³)" value={vehicle.cargo_volume_m3} />
@@ -2060,10 +3111,15 @@ export default function DriverSetup() {
               </SummarySection>
 
               <SummarySection
-                title="Vehicle image"
-                statusLabel={vehicleImageUrl ? "Step 6 complete" : "Step 6 pending"}
+                title="Vehicle photo & color"
+                statusLabel={
+                  vehicleImageUrl && vehicle.color
+                    ? "Step 6 complete"
+                    : "Step 6 pending"
+                }
                 onEdit={() => openStep(6)}
               >
+                <SummaryItem label="Color" value={vehicle.color || "Not set"} />
                 <Box
                   sx={{
                     gridColumn: "1 / -1",
@@ -2363,25 +3419,48 @@ export default function DriverSetup() {
           )}
 
           {view === "wizard" && step === 4 && (
-            <Box sx={formGrid3Sx}>
-              <SetupField
-                select
+            <Box sx={vehicleFormGridSx}>
+              <CatalogSelect
                 label="Vehicle type"
-                value={vehicle.vehicle_type_id}
-                onChange={(e) => setVehicle((v) => ({ ...v, vehicle_type_id: e.target.value }))}
-              >
-                {vehicleTypes.length === 0 ? (
-                  <MenuItem value="" disabled>
-                    Loading types…
-                  </MenuItem>
-                ) : (
-                  vehicleTypes.map((t) => (
-                    <MenuItem key={t.id} value={t.id}>
-                      {t.name}
-                    </MenuItem>
-                  ))
+                required
+                placeholder="Search vehicle type…"
+                options={vehicleTypes}
+                value={vehicleTypes.find((t) => t.id === vehicle.vehicle_type_id) || null}
+                loading={bootstrapping && !vehicleTypes.length}
+                getOptionLabel={(o) => o?.name || ""}
+                isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                renderOptionContent={(o) => (
+                  <CatalogOption
+                    primary={o.name}
+                    secondary={
+                      o.min_payload_kg != null || o.max_payload_kg != null
+                        ? `Typical payload ${o.min_payload_kg ?? "—"}–${o.max_payload_kg ?? "—"} kg`
+                        : o.code
+                    }
+                    badge={o.code}
+                  />
                 )}
-              </SetupField>
+                onChange={(next) => {
+                  const nextTypeId = next?.id || "";
+                  // Changing type restarts the cascade: makes → models → year.
+                  setSelectedMakeId("");
+                  setSelectedModelId("");
+                  setCatalogTree(
+                    next?.code && catalogTreeMemory.has(next.code)
+                      ? catalogTreeMemory.get(next.code)
+                      : null
+                  );
+                  setVehicle((v) => ({
+                    ...v,
+                    vehicle_type_id: nextTypeId,
+                    make: "",
+                    model: "",
+                    year: "",
+                    payload_kg: "",
+                    cargo_volume_m3: "",
+                  }));
+                }}
+              />
               <SetupField
                 label="Registration number"
                 value={vehicle.registration_number}
@@ -2392,51 +3471,442 @@ export default function DriverSetup() {
                   }))
                 }
                 required
+                sx={{
+                  ...fieldSx,
+                  "& .MuiOutlinedInput-root": {
+                    ...fieldSx["& .MuiOutlinedInput-root"],
+                    minHeight: 44,
+                  },
+                }}
               />
-              <SetupField
+              <CatalogSelect
                 label="Make"
-                value={vehicle.make}
-                onChange={(e) => setVehicle((v) => ({ ...v, make: e.target.value }))}
+                required
+                placeholder={
+                  !selectedTypeCode
+                    ? "Select vehicle type first"
+                    : catalogTreeLoading
+                      ? "Preparing makes…"
+                      : "Search make for this type…"
+                }
+                disabled={!selectedTypeCode || catalogTreeLoading}
+                loading={catalogTreeLoading}
+                options={
+                  selectedTypeCode
+                    ? [
+                        ...catalogMakes,
+                        {
+                          id: CATALOG_OTHER,
+                          name: "Other / custom",
+                          country: null,
+                          __other: true,
+                        },
+                      ]
+                    : []
+                }
+                value={
+                  selectedMakeId === CATALOG_OTHER
+                    ? { id: CATALOG_OTHER, name: "Other / custom", country: null, __other: true }
+                    : catalogMakes.find((m) => m.id === selectedMakeId) || null
+                }
+                getOptionLabel={(o) => o?.name || ""}
+                isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                renderOptionContent={(o) =>
+                  o.__other ? (
+                    <CatalogOption
+                      primary="Other / custom"
+                      secondary="Enter a make that is not in the catalog"
+                      badge="Custom"
+                    />
+                  ) : (
+                    <CatalogOption
+                      primary={o.name}
+                      secondary={
+                        o.country
+                          ? `Origin · ${o.country}`
+                          : `Makes for ${selectedTypeCode.replace(/_/g, " ")}`
+                      }
+                      badge={selectedTypeCode}
+                    />
+                  )
+                }
+                onChange={(next) => {
+                  const nextId = next?.id || "";
+                  setSelectedMakeId(nextId);
+                  setSelectedModelId("");
+                  if (!nextId || nextId === CATALOG_OTHER) {
+                    setVehicle((v) => ({
+                      ...v,
+                      make: "",
+                      model: "",
+                      year: "",
+                      payload_kg: "",
+                      cargo_volume_m3: "",
+                    }));
+                  } else {
+                    setVehicle((v) => ({
+                      ...v,
+                      make: next.name || "",
+                      model: "",
+                      year: "",
+                      payload_kg: "",
+                      cargo_volume_m3: "",
+                    }));
+                  }
+                }}
+                helperText={
+                  selectedTypeCode && !catalogTreeLoading && !catalogMakes.length
+                    ? "No catalog makes — use Other / custom"
+                    : undefined
+                }
               />
-              <SetupField
+              {makeIsOther ? (
+                <SetupField
+                  label="Custom make"
+                  value={vehicle.make}
+                  onChange={(e) => setVehicle((v) => ({ ...v, make: e.target.value }))}
+                  required
+                  sx={{
+                    ...fieldSx,
+                    "& .MuiOutlinedInput-root": {
+                      ...fieldSx["& .MuiOutlinedInput-root"],
+                      minHeight: 44,
+                    },
+                  }}
+                />
+              ) : null}
+              <CatalogSelect
                 label="Model"
-                value={vehicle.model}
-                onChange={(e) => setVehicle((v) => ({ ...v, model: e.target.value }))}
+                required
+                placeholder={
+                  !selectedTypeCode
+                    ? "Select vehicle type first"
+                    : catalogTreeLoading
+                      ? "Preparing models…"
+                      : selectedMakeId
+                        ? "Search model…"
+                        : "Select make first"
+                }
+                disabled={!selectedMakeId || catalogTreeLoading}
+                options={
+                  selectedMakeId
+                    ? [
+                        ...catalogModels,
+                        {
+                          id: CATALOG_OTHER,
+                          name: "Other / custom",
+                          body_style: null,
+                          vehicle_type_code: null,
+                          __other: true,
+                        },
+                      ]
+                    : []
+                }
+                value={
+                  selectedModelId === CATALOG_OTHER
+                    ? {
+                        id: CATALOG_OTHER,
+                        name: "Other / custom",
+                        body_style: null,
+                        vehicle_type_code: null,
+                        __other: true,
+                      }
+                    : catalogModels.find((m) => m.id === selectedModelId) || null
+                }
+                getOptionLabel={(o) => o?.name || ""}
+                isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                renderOptionContent={(o) =>
+                  o.__other ? (
+                    <CatalogOption
+                      primary="Other / custom"
+                      secondary="Enter a model that is not listed"
+                      badge="Custom"
+                    />
+                  ) : (
+                    <CatalogOption
+                      primary={o.name}
+                      secondary={[o.body_style, o.vehicle_type_code?.replace(/_/g, " ")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      badge={o.vehicle_type_code}
+                    />
+                  )
+                }
+                onChange={(next) => {
+                  const nextId = next?.id || "";
+                  setSelectedModelId(nextId);
+                  if (!nextId || nextId === CATALOG_OTHER) {
+                    setVehicle((v) => ({
+                      ...v,
+                      model: "",
+                      year: "",
+                      payload_kg: "",
+                      cargo_volume_m3: "",
+                    }));
+                  } else {
+                    setVehicle((v) => ({
+                      ...v,
+                      model: next.name || "",
+                      year: "",
+                      payload_kg: "",
+                      cargo_volume_m3: "",
+                    }));
+                  }
+                }}
               />
-              <SetupField
-                label="Year"
-                type="number"
-                value={vehicle.year}
-                onChange={(e) => setVehicle((v) => ({ ...v, year: e.target.value }))}
-              />
-              <SetupField
-                label="Color"
-                value={vehicle.color}
-                onChange={(e) => setVehicle((v) => ({ ...v, color: e.target.value }))}
-              />
-              <SetupField
-                select
+              {modelIsOther ? (
+                <SetupField
+                  label="Custom model"
+                  value={vehicle.model}
+                  onChange={(e) => setVehicle((v) => ({ ...v, model: e.target.value }))}
+                  required
+                  sx={{
+                    ...fieldSx,
+                    "& .MuiOutlinedInput-root": {
+                      ...fieldSx["& .MuiOutlinedInput-root"],
+                      minHeight: 44,
+                    },
+                  }}
+                />
+              ) : null}
+              {useCatalogSpecs ? (
+                <CatalogSelect
+                  label="Year"
+                  placeholder={
+                    selectedModelId ? "Select year from catalog…" : "Select model first"
+                  }
+                  disabled={!selectedModelId}
+                  options={catalogYears.map((y) => ({
+                    id: String(y),
+                    label: String(y),
+                    year: y,
+                  }))}
+                  value={
+                    vehicle.year
+                      ? {
+                          id: String(vehicle.year),
+                          label: String(vehicle.year),
+                          year: Number(vehicle.year),
+                        }
+                      : null
+                  }
+                  getOptionLabel={(o) => o?.label || ""}
+                  isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                  renderOptionContent={(o) => {
+                    const match = catalogSpecs.find(
+                      (s) => o.year >= Number(s.year_from) && o.year <= Number(s.year_to)
+                    );
+                    return (
+                      <CatalogOption
+                        primary={o.label}
+                        secondary={
+                          match
+                            ? `${match.payload_kg ?? "—"} kg · ${match.cargo_volume_m3 ?? "—"} m³`
+                            : "Catalog year"
+                        }
+                      />
+                    );
+                  }}
+                  onChange={(next) => {
+                    const year = next?.id || "";
+                    setVehicle((v) => ({
+                      ...v,
+                      year,
+                      payload_kg: "",
+                      cargo_volume_m3: "",
+                    }));
+                    if (!year) return;
+                    const y = Number(year);
+                    const match = catalogSpecs.find(
+                      (s) => y >= Number(s.year_from) && y <= Number(s.year_to)
+                    );
+                    if (match) applySpecFields(match);
+                  }}
+                  helperText={
+                    selectedModelId && !catalogYears.length
+                      ? "No catalog years for this model"
+                      : undefined
+                  }
+                />
+              ) : (
+                <SetupField
+                  label="Year"
+                  type="number"
+                  value={vehicle.year}
+                  onChange={(e) => setVehicle((v) => ({ ...v, year: e.target.value }))}
+                  sx={{
+                    ...fieldSx,
+                    "& .MuiOutlinedInput-root": {
+                      ...fieldSx["& .MuiOutlinedInput-root"],
+                      minHeight: 44,
+                    },
+                  }}
+                />
+              )}
+              <CatalogSelect
                 label="Fuel"
-                value={vehicle.fuel_type}
-                onChange={(e) => setVehicle((v) => ({ ...v, fuel_type: e.target.value }))}
-              >
-                <MenuItem value="diesel">Diesel</MenuItem>
-                <MenuItem value="petrol">Petrol</MenuItem>
-                <MenuItem value="hybrid">Hybrid</MenuItem>
-                <MenuItem value="electric">Electric</MenuItem>
-              </SetupField>
-              <SetupField
-                label="Payload (kg)"
-                type="number"
-                value={vehicle.payload_kg}
-                onChange={(e) => setVehicle((v) => ({ ...v, payload_kg: e.target.value }))}
+                placeholder="Select fuel…"
+                options={[
+                  { id: "diesel", name: "Diesel", detail: "Most commercial fleet" },
+                  { id: "petrol", name: "Petrol", detail: "Light commercial / boda" },
+                  { id: "hybrid", name: "Hybrid", detail: "Mixed powertrain" },
+                  { id: "electric", name: "Electric", detail: "EV / battery" },
+                ]}
+                value={
+                  vehicle.fuel_type
+                    ? {
+                        id: vehicle.fuel_type,
+                        name:
+                          vehicle.fuel_type.charAt(0).toUpperCase() +
+                          vehicle.fuel_type.slice(1),
+                        detail: "",
+                      }
+                    : null
+                }
+                getOptionLabel={(o) => o?.name || ""}
+                isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                renderOptionContent={(o) => (
+                  <CatalogOption primary={o.name} secondary={o.detail} />
+                )}
+                onChange={(next) =>
+                  setVehicle((v) => ({ ...v, fuel_type: next?.id || "diesel" }))
+                }
               />
-              <SetupField
-                label="Cargo volume (m³)"
-                type="number"
-                value={vehicle.cargo_volume_m3}
-                onChange={(e) => setVehicle((v) => ({ ...v, cargo_volume_m3: e.target.value }))}
-              />
+              {useCatalogSpecs ? (
+                <CatalogSelect
+                  label="Payload (kg)"
+                  placeholder={
+                    vehicle.year ? "Select payload from catalog…" : "Select year first"
+                  }
+                  disabled={!vehicle.year}
+                  options={payloadOptions}
+                  value={
+                    payloadOptions.find((o) => o.value === String(vehicle.payload_kg)) || null
+                  }
+                  getOptionLabel={(o) => o?.label || ""}
+                  isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                  renderOptionContent={(o) => (
+                    <CatalogOption
+                      primary={o.label}
+                      secondary={
+                        o.cargo_volume_m3 != null
+                          ? `Cargo ${o.cargo_volume_m3} m³ · ${o.fuel_type || "—"}`
+                          : "From vehicle catalog"
+                      }
+                    />
+                  )}
+                  onChange={(next) => {
+                    if (!next) {
+                      setVehicle((v) => ({ ...v, payload_kg: "" }));
+                      return;
+                    }
+                    setVehicle((v) => ({
+                      ...v,
+                      payload_kg: next.value,
+                      cargo_volume_m3:
+                        next.cargo_volume_m3 != null
+                          ? String(next.cargo_volume_m3)
+                          : v.cargo_volume_m3,
+                      fuel_type: next.fuel_type || v.fuel_type,
+                    }));
+                    if (next.fuel_consumption_km_per_liter != null) {
+                      setCost((c) => ({
+                        ...c,
+                        fuel_consumption_km_per_liter: String(
+                          next.fuel_consumption_km_per_liter
+                        ),
+                      }));
+                    }
+                  }}
+                  helperText={
+                    vehicle.year && !payloadOptions.length
+                      ? "No payload in catalog for this year"
+                      : undefined
+                  }
+                />
+              ) : (
+                <SetupField
+                  label="Payload (kg)"
+                  type="number"
+                  value={vehicle.payload_kg}
+                  onChange={(e) => setVehicle((v) => ({ ...v, payload_kg: e.target.value }))}
+                  sx={{
+                    ...fieldSx,
+                    "& .MuiOutlinedInput-root": {
+                      ...fieldSx["& .MuiOutlinedInput-root"],
+                      minHeight: 44,
+                    },
+                  }}
+                />
+              )}
+              {useCatalogSpecs ? (
+                <CatalogSelect
+                  label="Cargo volume (m³)"
+                  placeholder={
+                    vehicle.year ? "Select cargo volume from catalog…" : "Select year first"
+                  }
+                  disabled={!vehicle.year}
+                  options={cargoOptions}
+                  value={
+                    cargoOptions.find((o) => o.value === String(vehicle.cargo_volume_m3)) ||
+                    null
+                  }
+                  getOptionLabel={(o) => o?.label || ""}
+                  isOptionEqualToValue={(a, b) => a?.id === b?.id}
+                  renderOptionContent={(o) => (
+                    <CatalogOption
+                      primary={o.label}
+                      secondary={
+                        o.payload_kg != null
+                          ? `Payload ${Number(o.payload_kg).toLocaleString()} kg · ${o.fuel_type || "—"}`
+                          : "From vehicle catalog"
+                      }
+                    />
+                  )}
+                  onChange={(next) => {
+                    if (!next) {
+                      setVehicle((v) => ({ ...v, cargo_volume_m3: "" }));
+                      return;
+                    }
+                    setVehicle((v) => ({
+                      ...v,
+                      cargo_volume_m3: next.value,
+                      payload_kg:
+                        next.payload_kg != null ? String(next.payload_kg) : v.payload_kg,
+                      fuel_type: next.fuel_type || v.fuel_type,
+                    }));
+                    if (next.fuel_consumption_km_per_liter != null) {
+                      setCost((c) => ({
+                        ...c,
+                        fuel_consumption_km_per_liter: String(
+                          next.fuel_consumption_km_per_liter
+                        ),
+                      }));
+                    }
+                  }}
+                  helperText={
+                    vehicle.year && !cargoOptions.length
+                      ? "No cargo volume in catalog for this year"
+                      : undefined
+                  }
+                />
+              ) : (
+                <SetupField
+                  label="Cargo volume (m³)"
+                  type="number"
+                  value={vehicle.cargo_volume_m3}
+                  onChange={(e) =>
+                    setVehicle((v) => ({ ...v, cargo_volume_m3: e.target.value }))
+                  }
+                  sx={{
+                    ...fieldSx,
+                    "& .MuiOutlinedInput-root": {
+                      ...fieldSx["& .MuiOutlinedInput-root"],
+                      minHeight: 44,
+                    },
+                  }}
+                />
+              )}
             </Box>
           )}
 
@@ -2465,7 +3935,10 @@ export default function DriverSetup() {
                 type="number"
                 value={cost.fuel_consumption_km_per_liter}
                 onChange={(e) =>
-                  setCost((c) => ({ ...c, fuel_consumption_km_per_liter: e.target.value }))
+                  setCost((c) => ({
+                    ...c,
+                    fuel_consumption_km_per_liter: e.target.value,
+                  }))
                 }
               />
               <SetupField
@@ -2512,117 +3985,361 @@ export default function DriverSetup() {
           )}
 
           {view === "wizard" && step === 6 && (
-            <Stack
-              spacing={2}
-              sx={{ width: "100%", maxWidth: "100%", boxSizing: "border-box", px: formSidePad }}
+            <Box
+              sx={{
+                width: "100%",
+                maxWidth: "100%",
+                boxSizing: "border-box",
+                px: formSidePad,
+                display: "grid",
+                gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1.05fr) minmax(0, 1fr)" },
+                gap: { xs: 1.25, md: 1.75 },
+                alignItems: "stretch",
+                alignContent: "stretch",
+                alignSelf: "stretch",
+                height: { md: "100%" },
+                maxHeight: "100%",
+                minHeight: 0,
+              }}
             >
-              <Typography sx={{ color: HOME.inkMuted, fontSize: "0.92rem" }}>
-                Upload a clear photo of your vehicle (JPG, PNG or WEBP, max 8MB).
-              </Typography>
-              {imagePreview || vehicleImageUrl ? (
-                <Box
-                  sx={{
-                    position: "relative",
-                    width: "100%",
-                    borderRadius: 3,
-                    overflow: "hidden",
-                    border: "1px solid rgba(11,31,58,0.1)",
-                    bgcolor: "rgba(11,31,58,0.04)",
-                  }}
-                >
+              <Stack
+                spacing={0.65}
+                sx={{
+                  minWidth: 0,
+                  minHeight: 0,
+                  height: { md: "100%" },
+                  alignSelf: "stretch",
+                }}
+              >
+                <Typography sx={{ color: HOME.inkMuted, fontSize: "0.78rem", lineHeight: 1.3, flexShrink: 0 }}>
+                  Clear photo · JPG, PNG or WEBP · max 8MB
+                </Typography>
+                {imagePreview || vehicleImageUrl ? (
                   <Box
-                    component="img"
-                    src={imagePreview || vehicleImageUrl}
-                    alt="Vehicle"
                     sx={{
+                      position: "relative",
                       width: "100%",
-                      maxHeight: 320,
-                      objectFit: "cover",
-                      display: "block",
-                    }}
-                  />
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{
-                      position: "absolute",
-                      top: 12,
-                      right: 12,
-                      zIndex: 2,
+                      flex: { xs: "0 0 auto", md: 1 },
+                      minHeight: { xs: 120, md: 0 },
+                      height: { xs: 140, md: "auto" },
+                      borderRadius: 2.5,
+                      overflow: "hidden",
+                      border: "1px solid rgba(11,31,58,0.1)",
+                      bgcolor: "rgba(11,31,58,0.04)",
                     }}
                   >
-                    <Tooltip title="Change photo">
-                      <IconButton
-                        component="label"
-                        disabled={busy}
-                        sx={{
-                          bgcolor: "rgba(255,255,255,0.94)",
-                          color: HOME.navyDeep,
-                          boxShadow: "0 8px 20px rgba(6,20,40,0.2)",
-                          "&:hover": { bgcolor: "#fff", color: HOME.gold },
-                        }}
-                      >
-                        <PhotoCameraRoundedIcon fontSize="small" />
-                        <input
-                          hidden
-                          accept="image/jpeg,image/png,image/webp"
-                          type="file"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0] || null;
-                            setImageFile(file);
-                            if (file) setImagePreview(URL.createObjectURL(file));
+                    <Box
+                      component="img"
+                      src={imagePreview || vehicleImageUrl}
+                      alt="Vehicle"
+                      sx={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        objectPosition: "center",
+                        display: "block",
+                      }}
+                    />
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        position: "absolute",
+                        top: 10,
+                        right: 10,
+                        zIndex: 2,
+                      }}
+                    >
+                      <Tooltip title="Change photo">
+                        <IconButton
+                          component="label"
+                          disabled={busy}
+                          size="small"
+                          sx={{
+                            bgcolor: "rgba(255,255,255,0.94)",
+                            color: HOME.navyDeep,
+                            boxShadow: "0 8px 20px rgba(6,20,40,0.2)",
+                            "&:hover": { bgcolor: "#fff", color: HOME.gold },
                           }}
-                        />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip title="Delete photo">
-                      <IconButton
-                        disabled={busy}
-                        onClick={deleteImage}
-                        sx={{
-                          bgcolor: "rgba(255,255,255,0.94)",
-                          color: "#B42318",
-                          boxShadow: "0 8px 20px rgba(6,20,40,0.2)",
-                          "&:hover": { bgcolor: "#fff", color: "#8F1D14" },
-                        }}
-                      >
-                        <DeleteOutlineRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
+                        >
+                          <PhotoCameraRoundedIcon fontSize="small" />
+                          <input
+                            hidden
+                            accept="image/jpeg,image/png,image/webp"
+                            type="file"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              if (file) onVehicleImagePicked(file);
+                            }}
+                          />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Delete photo">
+                        <IconButton
+                          disabled={busy}
+                          onClick={deleteImage}
+                          size="small"
+                          sx={{
+                            bgcolor: "rgba(255,255,255,0.94)",
+                            color: "#B42318",
+                            boxShadow: "0 8px 20px rgba(6,20,40,0.2)",
+                            "&:hover": { bgcolor: "#fff", color: "#8F1D14" },
+                          }}
+                        >
+                          <DeleteOutlineRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </Box>
+                ) : (
+                  <Button
+                    variant="outlined"
+                    component="label"
+                    sx={{
+                      textTransform: "none",
+                      fontWeight: 700,
+                      borderRadius: 2.5,
+                      flex: { xs: "0 0 auto", md: 1 },
+                      minHeight: { xs: 110, md: 0 },
+                      height: { md: "100%" },
+                      borderColor: "rgba(11,31,58,0.16)",
+                      color: HOME.navyDeep,
+                      borderStyle: "dashed",
+                    }}
+                  >
+                    Choose vehicle photo
+                    <input
+                      hidden
+                      accept="image/jpeg,image/png,image/webp"
+                      type="file"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        if (file) onVehicleImagePicked(file);
+                      }}
+                    />
+                  </Button>
+                )}
+                {imageFile ? (
+                  <Typography sx={{ fontSize: "0.75rem", color: HOME.inkSoft, flexShrink: 0 }}>
+                    Selected: {imageFile.name}
+                  </Typography>
+                ) : null}
+              </Stack>
+
+              <Stack spacing={0.7} sx={{ minWidth: 0, height: { md: "100%" }, justifyContent: "flex-start" }}>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  spacing={1}
+                >
+                  <Typography
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: "0.82rem",
+                      color: HOME.navyDeep,
+                    }}
+                  >
+                    Exterior color
+                  </Typography>
+                  {vehicle.color ? (
+                    <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, fontWeight: 700 }}>
+                      {vehicle.color}
+                    </Typography>
+                  ) : null}
+                </Stack>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  spacing={1}
+                  sx={{ minHeight: 22 }}
+                >
+                  <Typography
+                    sx={{
+                      fontSize: "0.76rem",
+                      color: HOME.inkSoft,
+                      fontWeight: 650,
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {colorDetecting
+                      ? "Reading colour from photo…"
+                      : detectedColor
+                        ? `Suggested: ${detectedColor.name}${
+                            detectedColor.confidence < 0.45 ? " — please confirm" : ""
+                          }`
+                        : imagePreview || vehicleImageUrl
+                          ? "Pick a colour or re-scan the photo"
+                          : "Upload a photo to suggest colour"}
+                  </Typography>
+                  {(imagePreview || vehicleImageUrl) && (
+                    <Button
+                      size="small"
+                      disabled={busy || colorDetecting}
+                      onClick={() =>
+                        analyzeVehicleColor(imagePreview || vehicleImageUrl, {
+                          autoApply: true,
+                          force: true,
+                        })
+                      }
+                      sx={{
+                        textTransform: "none",
+                        fontWeight: 800,
+                        fontSize: "0.72rem",
+                        minWidth: 0,
+                        px: 1,
+                        color: HOME.gold,
+                      }}
+                    >
+                      {colorDetecting ? "Scanning…" : "Re-scan"}
+                    </Button>
+                  )}
+                </Stack>
+                {detectedColor?.alternatives?.length > 1 && (
+                  <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+                    {detectedColor.alternatives.map((alt) => {
+                      const selected =
+                        String(vehicle.color || "").toLowerCase() === alt.name.toLowerCase();
+                      return (
+                        <Box
+                          key={`alt-${alt.name}`}
+                          component="button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setVehicle((v) => ({ ...v, color: alt.name }))}
+                          sx={{
+                            all: "unset",
+                            boxSizing: "border-box",
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 0.6,
+                            px: 0.9,
+                            py: 0.45,
+                            borderRadius: 999,
+                            border: selected
+                              ? `1.5px solid ${HOME.gold}`
+                              : "1.5px solid rgba(11,31,58,0.12)",
+                            bgcolor: selected ? "rgba(241,90,34,0.1)" : "#fff",
+                            fontSize: "0.72rem",
+                            fontWeight: 800,
+                            color: HOME.navyDeep,
+                          }}
+                        >
+                          <Box
+                            sx={{
+                              width: 12,
+                              height: 12,
+                              borderRadius: "50%",
+                              bgcolor: alt.hex,
+                              border: "1px solid rgba(11,31,58,0.18)",
+                            }}
+                          />
+                          {alt.name}
+                        </Box>
+                      );
+                    })}
                   </Stack>
-                </Box>
-              ) : (
-                <Button
-                  variant="outlined"
-                  component="label"
+                )}
+                <Box
                   sx={{
-                    textTransform: "none",
-                    fontWeight: 700,
-                    borderRadius: 2.5,
-                    py: 1.4,
-                    borderColor: "rgba(11,31,58,0.16)",
-                    color: HOME.navyDeep,
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "repeat(4, minmax(0, 1fr))",
+                      sm: "repeat(4, minmax(0, 1fr))",
+                      md: "repeat(4, minmax(0, 1fr))",
+                    },
+                    gap: { xs: 0.65, md: 0.75 },
                   }}
                 >
-                  Choose vehicle photo
-                  <input
-                    hidden
-                    accept="image/jpeg,image/png,image/webp"
-                    type="file"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      setImageFile(file);
-                      if (file) setImagePreview(URL.createObjectURL(file));
-                    }}
-                  />
-                </Button>
-              )}
-              {imageFile ? (
-                <Typography sx={{ fontSize: "0.85rem", color: HOME.inkSoft }}>
-                  Selected: {imageFile.name}
-                </Typography>
-              ) : null}
-            </Stack>
+                  {VEHICLE_COLORS.map((swatch) => {
+                    const selected =
+                      String(vehicle.color || "").toLowerCase() === swatch.name.toLowerCase();
+                    return (
+                      <Box
+                        key={swatch.name}
+                        component="button"
+                        type="button"
+                        disabled={busy}
+                        aria-label={swatch.name}
+                        aria-pressed={selected}
+                        onClick={() => setVehicle((v) => ({ ...v, color: swatch.name }))}
+                        sx={{
+                          all: "unset",
+                          boxSizing: "border-box",
+                          cursor: busy ? "default" : "pointer",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 0.4,
+                          p: 0.5,
+                          borderRadius: 1.75,
+                          border: selected
+                            ? `2px solid ${HOME.gold}`
+                            : "2px solid transparent",
+                          bgcolor: selected ? "rgba(241,90,34,0.08)" : "transparent",
+                          transition: "background-color 0.14s ease, border-color 0.14s ease",
+                          "&:hover": {
+                            bgcolor: selected
+                              ? "rgba(241,90,34,0.12)"
+                              : "rgba(11,31,58,0.04)",
+                          },
+                          "&:focus-visible": {
+                            outline: `2px solid ${HOME.gold}`,
+                            outlineOffset: 2,
+                          },
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            width: { xs: 22, md: 24 },
+                            height: { xs: 22, md: 24 },
+                            borderRadius: "50%",
+                            bgcolor: swatch.hex,
+                            border: `1.5px solid ${swatch.border}`,
+                            boxShadow: selected
+                              ? "0 0 0 2px #fff, 0 4px 10px rgba(6,20,40,0.16)"
+                              : "0 1px 4px rgba(6,20,40,0.1)",
+                          }}
+                        />
+                        <Typography
+                          sx={{
+                            fontSize: "0.64rem",
+                            fontWeight: selected ? 800 : 650,
+                            color: selected ? HOME.navyDeep : HOME.inkMuted,
+                            textAlign: "center",
+                            lineHeight: 1.1,
+                          }}
+                        >
+                          {swatch.name}
+                        </Typography>
+                      </Box>
+                    );
+                  })}
+                </Box>
+                <SetupField
+                  label="Or type a color"
+                  value={
+                    VEHICLE_COLORS.some(
+                      (c) => c.name.toLowerCase() === String(vehicle.color || "").toLowerCase()
+                    )
+                      ? ""
+                      : vehicle.color
+                  }
+                  onChange={(e) => setVehicle((v) => ({ ...v, color: e.target.value }))}
+                  placeholder="e.g. Navy blue"
+                  sx={{
+                    ...fieldSx,
+                    mt: 0.15,
+                    "& .MuiOutlinedInput-root": {
+                      ...fieldSx["& .MuiOutlinedInput-root"],
+                      minHeight: 44,
+                    },
+                  }}
+                />
+              </Stack>
+            </Box>
           )}
 
           {view === "wizard" && step === 7 && (
@@ -2899,7 +4616,15 @@ export default function DriverSetup() {
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={1.25}
-          sx={{ width: "100%", flexShrink: 0, pt: { xs: 0.5, md: 0 } }}
+          sx={{
+            width: "100%",
+            flexShrink: 0,
+            pt: { xs: 0.5, md: 0.35 },
+            borderTop: isSummary ? "none" : "1px solid rgba(11,31,58,0.06)",
+            bgcolor: "rgba(255,255,255,0.92)",
+            position: "relative",
+            zIndex: 2,
+          }}
         >
           {isSummary ? (
             <Button
@@ -2951,9 +4676,9 @@ export default function DriverSetup() {
                     fontWeight: 700,
                     borderColor: "rgba(11,31,58,0.16)",
                     color: HOME.navyDeep,
-                    borderRadius: 2.5,
-                    py: 1.2,
-                    px: 2.5,
+                    borderRadius: 2.25,
+                    py: 0.9,
+                    px: 2.25,
                     width: { xs: "100%", sm: "auto" },
                   }}
                 >
@@ -2968,17 +4693,17 @@ export default function DriverSetup() {
                   textTransform: "none",
                   fontWeight: 800,
                   bgcolor: HOME.gold,
-                  borderRadius: 2.5,
-                  py: 1.25,
-                  px: 3,
-                  boxShadow: "0 10px 24px rgba(241,90,34,0.28)",
+                  borderRadius: 2.25,
+                  py: 0.95,
+                  px: 2.5,
+                  boxShadow: "0 8px 18px rgba(241,90,34,0.24)",
                   "&:hover": { bgcolor: HOME.goldMuted },
                   width: { xs: "100%", sm: "auto" },
                   ml: { sm: "auto" },
                 }}
               >
                 {busy ? (
-                  <CircularProgress size={22} color="inherit" />
+                  <CircularProgress size={20} color="inherit" />
                 ) : setupComplete ? (
                   "Save changes"
                 ) : (

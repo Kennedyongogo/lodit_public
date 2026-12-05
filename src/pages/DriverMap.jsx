@@ -7,8 +7,8 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   IconButton,
+  Skeleton,
   Stack,
   Tooltip,
   Typography,
@@ -216,13 +216,34 @@ export default function DriverMap() {
 
       <Box sx={{ position: "relative", minHeight: 0 }}>
         {!ready && !location ? (
-          <Box sx={{ height: "100%", display: "grid", placeItems: "center" }}>
-            <Stack spacing={1.5} alignItems="center">
-              <CircularProgress />
-              <Typography sx={{ color: HOME.inkMuted, fontSize: "0.9rem" }}>
-                Capturing your live GPS location…
-              </Typography>
-            </Stack>
+          <Box sx={{ height: "100%", p: 2, boxSizing: "border-box" }}>
+            <Skeleton
+              variant="rounded"
+              animation="wave"
+              sx={{
+                width: "100%",
+                height: "100%",
+                borderRadius: 3,
+                bgcolor: "rgba(11,31,58,0.08)",
+              }}
+            />
+            <Typography
+              sx={{
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                transform: "translate(-50%, -50%)",
+                color: HOME.inkMuted,
+                fontSize: "0.9rem",
+                fontWeight: 600,
+                px: 2,
+                py: 1,
+                borderRadius: 999,
+                bgcolor: "rgba(255,255,255,0.92)",
+              }}
+            >
+              Capturing your live GPS…
+            </Typography>
           </Box>
         ) : (
           <MapContainer

@@ -93,7 +93,7 @@ export function useOfferRoutes(jobs, from) {
     };
 
     load();
-    const timer = setInterval(load, 30000);
+    const timer = setInterval(load, 45000);
     return () => {
       cancelled = true;
       clearInterval(timer);

@@ -229,7 +229,7 @@ export default function Team() {
         </Box>
       </HomeSectionShell>
 
-      <HomeSectionShell bg={{ pt: { xs: 1.25, md: 1.75 }, pb: { xs: 5, md: 7 }, bgcolor: "#fff" }}>
+      <HomeSectionShell bg={{ pt: { xs: 1.25, md: 1.75 }, pb: { xs: 2.5, md: 3.5 }, bgcolor: "#fff" }}>
         <Box sx={{ px: { xs: 1.25, sm: 1.5, md: 2 }, width: "100%" }}>
           <Box
             id="about-services"
@@ -310,7 +310,7 @@ export default function Team() {
         </Box>
       </HomeSectionShell>
 
-      <HomeSectionShell bg={{ py: { xs: 3.25, md: 3.75 }, bgcolor: HOME.cream }}>
+      <HomeSectionShell bg={{ pt: { xs: 1.6, md: 1.9 }, pb: { xs: 3.25, md: 3.75 }, bgcolor: HOME.cream }}>
         <Box sx={{ px: { xs: 1.25, sm: 1.5, md: 2 }, width: "100%" }}>
           <Box
             sx={{

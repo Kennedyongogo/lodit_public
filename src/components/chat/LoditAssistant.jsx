@@ -217,7 +217,7 @@ export default function LoditAssistant({ guest = false }) {
         /* keep polling quietly */
       }
     };
-    const id = setInterval(tick, open ? 3000 : 8000);
+    const id = setInterval(tick, open ? 5000 : 15000);
     return () => {
       cancelled = true;
       clearInterval(id);

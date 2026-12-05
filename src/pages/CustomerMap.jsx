@@ -32,7 +32,8 @@ const KENYA_ZOOM = 6;
 /** Effectively unlimited zoom (tiles overzoom past OSM native ~19). */
 const MAP_MAX_ZOOM = 28;
 const LOCATION_PUSH_MS = 20000;
-const TRACKING_POLL_MS = 10000;
+const TRACKING_POLL_MS = 15000;
+const PRESENCE_POLL_MS = 12000;
 
 const PERSON_3D_SVG = `
   <svg viewBox="0 0 64 84" width="46" height="60" aria-hidden="true" style="overflow:visible;filter:drop-shadow(0 6px 10px rgba(8,22,43,0.34));">
@@ -373,7 +374,7 @@ export default function CustomerMap() {
     void refresh();
     const timer = window.setInterval(() => {
       void refresh();
-    }, 8000);
+    }, PRESENCE_POLL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);

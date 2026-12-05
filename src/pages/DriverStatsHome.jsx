@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Alert,
   Box,
   Button,
   Card,
   Chip,
-  CircularProgress,
+  IconButton,
   LinearProgress,
+  Skeleton,
   Stack,
   Typography,
 } from "@mui/material";
@@ -22,7 +23,162 @@ import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import MapRoundedIcon from "@mui/icons-material/MapRounded";
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
+import BadgeRoundedIcon from "@mui/icons-material/BadgeRounded";
+import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
+import WorkRoundedIcon from "@mui/icons-material/WorkRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import HourglassTopRoundedIcon from "@mui/icons-material/HourglassTopRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { HOME } from "../components/Home/homeShared";
+
+const COMPLIANCE_DISMISS_KEY = "lodit-driver-compliance-dismiss";
+
+/** Stable id for a warning set (ignore changing day counts so refresh stays dismissed). */
+function complianceFingerprint(warnings = []) {
+  return warnings
+    .map((w) => `${String(w.label || "").trim().toLowerCase()}:${w.status || "expiring"}`)
+    .filter(Boolean)
+    .sort()
+    .join("|");
+}
+
+function readDismissedCompliance() {
+  try {
+    return localStorage.getItem(COMPLIANCE_DISMISS_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeDismissedCompliance(fingerprint) {
+  try {
+    if (fingerprint) localStorage.setItem(COMPLIANCE_DISMISS_KEY, fingerprint);
+    else localStorage.removeItem(COMPLIANCE_DISMISS_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredReadiness() {
+  try {
+    const u = JSON.parse(localStorage.getItem("user") || "null");
+    if (!u) return {};
+    const status =
+      u.verification_status ||
+      (u.driver_verified ? "verified" : undefined);
+    if (!status && !u.driver_onboarding_complete && !u.has_driver_profile) {
+      return {};
+    }
+    const verified = Boolean(u.driver_verified || status === "verified");
+    return {
+      verification_status: status || (u.driver_onboarding_complete ? "pending" : undefined),
+      driver_verified: verified,
+      can_receive_jobs: verified,
+      setup_complete: Boolean(
+        verified || u.driver_onboarding_complete || u.has_driver_profile
+      ),
+      awaiting_admin_verification: Boolean(
+        !verified && status === "pending" && (u.driver_onboarding_complete || u.has_driver_profile)
+      ),
+    };
+  } catch {
+    return {};
+  }
+}
+
+function readinessCopy(readiness = {}) {
+  const status = readiness.verification_status || "pending";
+  if (readiness.can_receive_jobs || status === "verified") {
+    return {
+      tone: "ready",
+      eyebrow: "You are live",
+      title: "Verified — you can receive jobs",
+      detail:
+        "Your account is approved. Stay online in Workspace or Live Map so customers can match you with deliveries.",
+      cta: "Open Workspace",
+      ctaTo: "/driver",
+      accent: HOME.gold,
+    };
+  }
+  if (status === "rejected") {
+    return {
+      tone: "rejected",
+      eyebrow: "Action needed",
+      title: "Update your setup to get verified",
+      detail:
+        "Admin rejected your current setup. Fix the flagged details, then wait for another review before you can get jobs.",
+      cta: "Fix driver setup",
+      ctaTo: "/driver/setup",
+      accent: "#B42318",
+    };
+  }
+  if (readiness.awaiting_admin_verification || readiness.setup_complete) {
+    return {
+      tone: "pending",
+      eyebrow: "Almost there",
+      title: "Setup complete — awaiting verification",
+      detail:
+        "Admin is reviewing your documents. Once verified, you can appear on the customer map and start receiving job offers.",
+      cta: "Review your setup",
+      ctaTo: "/driver/setup",
+      accent: HOME.gold,
+    };
+  }
+  return {
+    tone: "setup",
+    eyebrow: "Path to your first job",
+    title: "Finish driver setup to get verified",
+    detail:
+      "Complete your profile, vehicle, pricing, and documents. After admin verification, you can receive jobs from customers.",
+    cta: "Continue driver setup",
+    ctaTo: "/driver/setup",
+    accent: HOME.navyDeep,
+  };
+}
+
+function PathStep({ n, label, active, done, icon }) {
+  return (
+    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+      <Box
+        sx={{
+          width: 28,
+          height: 28,
+          borderRadius: "9px",
+          flexShrink: 0,
+          display: "grid",
+          placeItems: "center",
+          bgcolor: done
+            ? "rgba(22,163,74,0.16)"
+            : active
+              ? "rgba(255,255,255,0.18)"
+              : "rgba(255,255,255,0.08)",
+          border: `1px solid ${
+            done
+              ? "rgba(22,163,74,0.35)"
+              : active
+                ? "rgba(255,255,255,0.28)"
+                : "rgba(255,255,255,0.12)"
+          }`,
+          color: done ? "#86efac" : "#fff",
+        }}
+      >
+        {done ? <CheckCircleRoundedIcon sx={{ fontSize: 16 }} /> : icon || (
+          <Typography sx={{ fontSize: "0.72rem", fontWeight: 800 }}>{n}</Typography>
+        )}
+      </Box>
+      <Typography
+        sx={{
+          fontSize: "0.78rem",
+          fontWeight: active || done ? 800 : 600,
+          color: done ? "#86efac" : active ? "#fff" : "rgba(255,255,255,0.62)",
+          lineHeight: 1.25,
+        }}
+      >
+        {label}
+      </Typography>
+    </Stack>
+  );
+}
 
 async function apiFetch(path) {
   const token = localStorage.getItem("token");
@@ -173,12 +329,38 @@ export default function DriverStatsHome() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [optimisticReadiness] = useState(() => readStoredReadiness());
+  const [dismissedComplianceKey, setDismissedComplianceKey] = useState(() =>
+    readDismissedCompliance()
+  );
 
   const loadStats = useCallback(async () => {
     try {
       const res = await apiFetch("/api/drivers/me/stats");
       setData(res.data || null);
       setError("");
+
+      const status = res.data?.readiness?.verification_status || res.data?.kpis?.verification_status;
+      if (status) {
+        try {
+          const raw = localStorage.getItem("user");
+          const prev = raw ? JSON.parse(raw) : null;
+          if (prev && (prev.verification_status !== status || prev.driver_verified !== (status === "verified"))) {
+            const next = {
+              ...prev,
+              verification_status: status,
+              driver_verified: status === "verified",
+            };
+            localStorage.setItem("user", JSON.stringify(next));
+            window.dispatchEvent(new Event("lodit-auth-user"));
+          }
+          if (prev?.id) {
+            sessionStorage.removeItem(`lodit-setup-bootstrap:v1:${prev.id}`);
+          }
+        } catch {
+          /* ignore storage errors */
+        }
+      }
     } catch (err) {
       setError(err.message || "Could not load your driver statistics");
     } finally {
@@ -190,10 +372,60 @@ export default function DriverStatsHome() {
     loadStats();
   }, [loadStats]);
 
+  // Keep pending/rejected drivers live-updating when admin verifies (no refresh).
+  useEffect(() => {
+    const status =
+      data?.readiness?.verification_status || data?.kpis?.verification_status || "pending";
+    if (status === "verified") return undefined;
+
+    const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void loadStats();
+    }, 8000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void loadStats();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [
+    data?.readiness?.verification_status,
+    data?.kpis?.verification_status,
+    loadStats,
+  ]);
+
   const kpis = data?.kpis || {};
+  const readiness = data?.readiness || optimisticReadiness;
+  const guide = readinessCopy({
+    ...readiness,
+    verification_status:
+      readiness.verification_status || kpis.verification_status || optimisticReadiness.verification_status,
+  });
+  /* Avoid flashing "Finish setup" before API/local status is known. */
+  const statusKnown = Boolean(
+    data?.readiness?.verification_status ||
+      data?.kpis?.verification_status ||
+      optimisticReadiness.verification_status ||
+      optimisticReadiness.driver_verified
+  );
+  const showSetupGuide = statusKnown && guide.tone !== "ready";
+  const setupDone = Boolean(readiness.setup_complete) || guide.tone === "pending" || guide.tone === "ready";
+  const verifiedDone = guide.tone === "ready";
   const trend = data?.daily_trend || [];
   const warnings = data?.compliance_warnings || [];
   const recent = data?.recent_deliveries || [];
+  const warningKey = complianceFingerprint(warnings);
+
+  const dismissCompliance = () => {
+    if (!warningKey) return;
+    setDismissedComplianceKey(warningKey);
+    writeDismissedCompliance(warningKey);
+  };
+
+  const showComplianceAlert =
+    warnings.length > 0 && Boolean(warningKey) && dismissedComplianceKey !== warningKey;
 
   return (
     <Box
@@ -207,107 +439,287 @@ export default function DriverStatsHome() {
         boxSizing: "border-box",
       }}
     >
-      {/* Hero Banner */}
+      {/* Header compresses to normal once verified; expands only for setup/review states */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
         <Box
           sx={{
             mb: 3,
-            p: { xs: 2.5, sm: 3.25 },
+            p: showSetupGuide ? { xs: 2.25, sm: 2.75 } : { xs: 1.75, sm: 2.15 },
             borderRadius: 4,
             color: "#fff",
-            background: `linear-gradient(135deg, #071426 0%, ${HOME.navyDeep} 55%, #16355F 100%)`,
+            background:
+              guide.tone === "rejected"
+                ? "linear-gradient(135deg, #4C0519 0%, #7F1D1D 55%, #991B1B 100%)"
+                : `linear-gradient(135deg, #071426 0%, ${HOME.navyDeep} 48%, #1A3A63 100%)`,
+            border: "1px solid rgba(255,255,255,0.1)",
             boxShadow: "0 16px 36px rgba(7, 20, 38, 0.18)",
             position: "relative",
             overflow: "hidden",
+            transition: "background 0.45s ease, padding 0.35s ease",
+            "&::before": {
+              content: '""',
+              position: "absolute",
+              inset: 0,
+              background:
+                "radial-gradient(ellipse 60% 70% at 100% 0%, rgba(241,90,34,0.22) 0%, transparent 55%)",
+              pointerEvents: "none",
+            },
           }}
         >
           <Stack
-            direction={{ xs: "column", md: "row" }}
-            justifyContent="space-between"
-            alignItems={{ xs: "flex-start", md: "center" }}
-            spacing={2}
+            spacing={showSetupGuide ? 2 : 0}
+            sx={{ position: "relative", zIndex: 1 }}
           >
-            <Box>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                <Chip
-                  size="small"
-                  label="DRIVER HOME"
+            <Stack
+              direction={{ xs: "column", md: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", md: "center" }}
+              spacing={1.5}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography
                   sx={{
-                    height: 22,
-                    fontSize: "0.66rem",
                     fontWeight: 800,
-                    letterSpacing: "0.08em",
-                    bgcolor: "rgba(34, 197, 94, 0.2)",
-                    color: "#86efac",
+                    fontSize:
+                      guide.tone === "ready"
+                        ? { xs: "1.2rem", sm: "1.4rem" }
+                        : { xs: "1.35rem", sm: "1.65rem" },
+                    letterSpacing: "-0.02em",
+                    lineHeight: 1.15,
                   }}
-                />
-                <Chip
-                  size="small"
-                  label={`Status: ${kpis.verification_status || "pending"}`}
-                  sx={{
-                    height: 22,
-                    fontSize: "0.68rem",
-                    fontWeight: 700,
-                    bgcolor: "rgba(255,255,255,0.12)",
-                    color: "#fff",
-                  }}
-                />
-              </Stack>
-              <Typography sx={{ fontWeight: 800, fontSize: { xs: "1.4rem", sm: "1.75rem" }, letterSpacing: "-0.02em" }}>
-                Welcome back, {firstName}
-              </Typography>
-              <Typography sx={{ color: "rgba(255,255,255,0.75)", fontSize: "0.88rem", mt: 0.4 }}>
-                Track your earnings, delivery performance, acceptance rate, and document compliance in one place.
-              </Typography>
-            </Box>
+                >
+                  Welcome back, {firstName}
+                </Typography>
+                {guide.tone === "ready" ? (
+                  <Typography
+                    sx={{
+                      color: "rgba(255,255,255,0.78)",
+                      fontSize: "0.84rem",
+                      mt: 0.45,
+                      lineHeight: 1.4,
+                      maxWidth: 560,
+                    }}
+                  >
+                    You&apos;re verified — track earnings and stay ready for job offers.
+                  </Typography>
+                ) : null}
+              </Box>
 
-            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-              <Button
-                variant="contained"
-                startIcon={<DashboardRoundedIcon />}
-                onClick={() => navigate("/driver")}
-                sx={{
-                  bgcolor: HOME.gold,
-                  color: "#fff",
-                  fontWeight: 800,
-                  textTransform: "none",
-                  borderRadius: 2.5,
-                  "&:hover": { bgcolor: "#d94e1a" },
-                }}
-              >
-                Open Workspace
-              </Button>
-              <Button
-                variant="outlined"
-                startIcon={<MapRoundedIcon />}
-                onClick={() => navigate("/driver/map")}
-                sx={{
-                  color: "#fff",
-                  borderColor: "rgba(255,255,255,0.35)",
-                  fontWeight: 700,
-                  textTransform: "none",
-                  borderRadius: 2.5,
-                  "&:hover": { borderColor: "#fff", bgcolor: "rgba(255,255,255,0.08)" },
-                }}
-              >
-                Live Map
-              </Button>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+                <Button
+                  variant="contained"
+                  startIcon={<DashboardRoundedIcon />}
+                  onClick={() => navigate("/driver")}
+                  sx={{
+                    bgcolor: HOME.gold,
+                    color: "#fff",
+                    fontWeight: 800,
+                    textTransform: "none",
+                    borderRadius: 2.5,
+                    py: guide.tone === "ready" ? 0.85 : 1,
+                    "&:hover": { bgcolor: "#d94e1a" },
+                  }}
+                >
+                  Open Workspace
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<MapRoundedIcon />}
+                  onClick={() => navigate("/driver/map")}
+                  sx={{
+                    color: "#fff",
+                    borderColor: "rgba(255,255,255,0.35)",
+                    fontWeight: 700,
+                    textTransform: "none",
+                    borderRadius: 2.5,
+                    py: guide.tone === "ready" ? 0.85 : 1,
+                    "&:hover": { borderColor: "#fff", bgcolor: "rgba(255,255,255,0.08)" },
+                  }}
+                >
+                  Live Map
+                </Button>
+              </Stack>
             </Stack>
+
+            <AnimatePresence initial={false}>
+              {showSetupGuide ? (
+                <motion.div
+                  key={`guide-${guide.tone}`}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.32 }}
+                  style={{ overflow: "hidden" }}
+                >
+                  <Box
+                    sx={{
+                      pt: 1.75,
+                      borderTop: "1px solid rgba(255,255,255,0.12)",
+                    }}
+                  >
+                    <Stack
+                      direction={{ xs: "column", md: "row" }}
+                      spacing={2}
+                      justifyContent="space-between"
+                      alignItems={{ xs: "stretch", md: "center" }}
+                    >
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Typography
+                          sx={{
+                            fontSize: "0.68rem",
+                            fontWeight: 800,
+                            letterSpacing: "0.12em",
+                            textTransform: "uppercase",
+                            color: "rgba(255,255,255,0.62)",
+                            mb: 0.55,
+                          }}
+                        >
+                          {guide.eyebrow}
+                        </Typography>
+                        <Typography
+                          sx={{
+                            fontWeight: 800,
+                            fontSize: { xs: "1.05rem", sm: "1.2rem" },
+                            letterSpacing: "-0.02em",
+                            lineHeight: 1.25,
+                            mb: 0.55,
+                          }}
+                        >
+                          {guide.title}
+                        </Typography>
+                        <Typography
+                          sx={{
+                            color: "rgba(255,255,255,0.78)",
+                            fontSize: "0.86rem",
+                            lineHeight: 1.5,
+                            maxWidth: 640,
+                            mb: 1.5,
+                          }}
+                        >
+                          {guide.detail}
+                        </Typography>
+
+                        <Stack
+                          direction={{ xs: "column", sm: "row" }}
+                          spacing={{ xs: 1, sm: 2 }}
+                          divider={
+                            <Box
+                              sx={{
+                                display: { xs: "none", sm: "block" },
+                                width: 18,
+                                height: 2,
+                                alignSelf: "center",
+                                bgcolor: "rgba(255,255,255,0.2)",
+                                borderRadius: 999,
+                              }}
+                            />
+                          }
+                        >
+                          <PathStep
+                            n={1}
+                            label="Finish setup"
+                            done={setupDone}
+                            active={!setupDone}
+                            icon={<BadgeRoundedIcon sx={{ fontSize: 15 }} />}
+                          />
+                          <PathStep
+                            n={2}
+                            label="Get verified"
+                            done={verifiedDone}
+                            active={setupDone && !verifiedDone}
+                            icon={
+                              guide.tone === "pending" ? (
+                                <HourglassTopRoundedIcon sx={{ fontSize: 15 }} />
+                              ) : (
+                                <VerifiedRoundedIcon sx={{ fontSize: 15 }} />
+                              )
+                            }
+                          />
+                          <PathStep
+                            n={3}
+                            label="Receive jobs"
+                            done={verifiedDone}
+                            active={verifiedDone}
+                            icon={<WorkRoundedIcon sx={{ fontSize: 15 }} />}
+                          />
+                        </Stack>
+                      </Box>
+
+                      <Button
+                        variant="contained"
+                        endIcon={<ArrowForwardRoundedIcon />}
+                        onClick={() => navigate(guide.ctaTo)}
+                        sx={{
+                          alignSelf: { xs: "stretch", md: "center" },
+                          flexShrink: 0,
+                          bgcolor: HOME.gold,
+                          color: "#fff",
+                          fontWeight: 800,
+                          textTransform: "none",
+                          borderRadius: 2.5,
+                          px: 2.25,
+                          py: 1.1,
+                          boxShadow: "0 10px 24px rgba(0,0,0,0.16)",
+                          "&:hover": { bgcolor: "#d94e1a" },
+                        }}
+                      >
+                        {guide.cta}
+                      </Button>
+                    </Stack>
+                  </Box>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </Stack>
         </Box>
       </motion.div>
 
-      {/* Compliance warnings */}
-      {warnings.length > 0 ? (
+      {/* Compact dismissible compliance alert */}
+      {showComplianceAlert ? (
         <Alert
           severity="warning"
-          icon={<WarningAmberRoundedIcon />}
+          icon={<WarningAmberRoundedIcon sx={{ fontSize: 18 }} />}
           action={
-            <Button color="inherit" size="small" sx={{ fontWeight: 700 }} onClick={() => navigate("/driver/setup")}>
-              Update docs
-            </Button>
+            <Stack direction="row" spacing={0.25} alignItems="center" sx={{ pr: 0.25 }}>
+              <Button
+                color="inherit"
+                size="small"
+                sx={{ fontWeight: 700, fontSize: "0.72rem", minWidth: 0, px: 1, py: 0.25 }}
+                onClick={() => navigate("/driver/setup")}
+              >
+                Update
+              </Button>
+              <IconButton
+                aria-label="Close compliance alert"
+                size="small"
+                color="inherit"
+                onClick={dismissCompliance}
+                sx={{ p: 0.4 }}
+              >
+                <CloseRoundedIcon sx={{ fontSize: 18 }} />
+              </IconButton>
+            </Stack>
           }
-          sx={{ mb: 3, borderRadius: 3 }}
+          sx={{
+            mt: -1,
+            mb: 1.5,
+            py: 0.2,
+            px: 1.1,
+            borderRadius: 2,
+            alignItems: "center",
+            "& .MuiAlert-icon": { py: 0.35, mr: 0.85, alignItems: "center" },
+            "& .MuiAlert-message": {
+              py: 0.3,
+              fontSize: "0.78rem",
+              lineHeight: 1.3,
+            },
+            "& .MuiAlert-action": {
+              pt: 0,
+              pr: 0.15,
+              mr: 0,
+              alignItems: "center",
+            },
+          }}
         >
           <strong>Document compliance alert:</strong>{" "}
           {warnings
@@ -327,9 +739,38 @@ export default function DriverStatsHome() {
       ) : null}
 
       {loading && !data ? (
-        <Box sx={{ py: 10, display: "grid", placeItems: "center" }}>
-          <CircularProgress />
-        </Box>
+        <Stack spacing={3}>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                sm: "repeat(2, minmax(0, 1fr))",
+                lg: "repeat(3, minmax(0, 1fr))",
+              },
+              gap: 2.25,
+            }}
+          >
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <Skeleton
+                key={i}
+                variant="rounded"
+                animation="wave"
+                sx={{ height: 112, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+              />
+            ))}
+          </Box>
+          <Skeleton
+            variant="rounded"
+            animation="wave"
+            sx={{ height: 300, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+          />
+          <Skeleton
+            variant="rounded"
+            animation="wave"
+            sx={{ height: 220, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+          />
+        </Stack>
       ) : (
         <Stack spacing={3}>
           {/* KPI Grid */}
@@ -405,25 +846,57 @@ export default function DriverStatsHome() {
             <Card
               elevation={0}
               sx={{
-                p: 2.5,
+                p: 0,
+                overflow: "hidden",
                 boxSizing: "border-box",
                 borderRadius: 3.5,
                 border: "1px solid rgba(11, 31, 58, 0.08)",
                 bgcolor: "#fff",
               }}
             >
-              <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
-                14-Day Earnings Trend (KES)
-              </Typography>
-              <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mb: 2 }}>
-                Daily earnings from delivered jobs
-              </Typography>
-              <Box sx={{ width: "100%", height: 260 }}>
+              <Box sx={{ px: 2.5, pt: 2.5, pb: 1.25 }}>
+                <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
+                  14-Day Earnings Trend (KES)
+                </Typography>
+                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+                  Daily earnings from delivered jobs
+                </Typography>
+              </Box>
+              <Box
+                sx={{
+                  width: "100%",
+                  height: { xs: 240, sm: 260 },
+                  ml: 0,
+                  pl: 0,
+                }}
+              >
                 <BarChart
-                  xAxis={[{ scaleType: "band", data: trend.map((d) => d.label) }]}
-                  series={[{ data: trend.map((d) => d.amount), label: "Earned (KES)", color: "#16A34A" }]}
+                  xAxis={[
+                    {
+                      scaleType: "band",
+                      data: trend.map((d) => d.label),
+                      categoryGapRatio: 0.35,
+                      barGapRatio: 0.1,
+                    },
+                  ]}
+                  yAxis={[{ position: "left", width: 40 }]}
+                  series={[
+                    {
+                      data: trend.map((d) => d.amount),
+                      label: "Earned (KES)",
+                      color: HOME.gold,
+                    },
+                  ]}
                   height={250}
-                  margin={{ top: 10, right: 16, bottom: 28, left: 52 }}
+                  /* Y-axis sits on the card’s left edge; bars follow immediately. */
+                  margin={{ top: 12, right: 8, bottom: 28, left: 0 }}
+                  borderRadius={4}
+                  sx={{
+                    width: "100%",
+                    "& .MuiChartsAxis-directionX .MuiChartsAxis-line": {
+                      stroke: "rgba(11,31,58,0.16)",
+                    },
+                  }}
                 />
               </Box>
             </Card>

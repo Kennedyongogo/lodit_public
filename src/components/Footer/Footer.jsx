@@ -47,18 +47,18 @@ const SOCIAL = [
 
 const sectionLabelSx = {
   fontWeight: 800,
-  fontSize: "0.68rem",
-  letterSpacing: "0.12em",
+  fontSize: "0.62rem",
+  letterSpacing: "0.1em",
   textTransform: "uppercase",
   color: HOME.goldMuted,
-  mb: 1,
+  mb: 0.55,
 };
 
 const bodySx = {
   color: "rgba(255,255,255,0.85)",
   fontWeight: 500,
-  fontSize: "0.85rem",
-  lineHeight: 1.55,
+  fontSize: "0.8rem",
+  lineHeight: 1.4,
 };
 
 function goToLink(navigate, link) {
@@ -88,7 +88,7 @@ export default function Footer() {
       component="footer"
       sx={{
         mt: "auto",
-        background: `linear-gradient(145deg, #0E3D73 0%, ${HOME.green} 48%, #2B7BC4 100%)`,
+        bgcolor: HOME.navy,
         color: "rgba(255,255,255,0.88)",
         fontFamily: HOME.fontBody,
         position: "relative",
@@ -101,7 +101,7 @@ export default function Footer() {
           zIndex: 1,
           width: "100%",
           px: { xs: 1.5, sm: 2 },
-          py: { xs: 2.75, md: 3.25 },
+          py: { xs: 1.5, md: 1.75 },
         }}
       >
         <Box
@@ -112,30 +112,40 @@ export default function Footer() {
               sm: "1fr 1fr",
               md: "1.3fr 0.7fr 1fr 1.1fr 0.8fr",
             },
-            gap: { xs: 2.5, md: 2.25 },
+            gap: { xs: 1.5, md: 1.5 },
             width: "100%",
             alignItems: "start",
           }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0, mb: 1 }}>
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0, mb: 0.5 }}>
               <BrandLogoMark
-                size={40}
-                sx={{ height: 40, width: 40, flexShrink: 0 }}
+                size={36}
+                sx={{
+                  height: 36,
+                  width: "auto",
+                  maxWidth: 140,
+                  flexShrink: 0,
+                  borderRadius: 1,
+                  overflow: "hidden",
+                  bgcolor: "#fff",
+                  px: 0.5,
+                  py: 0.25,
+                }}
                 imgSx={{
-                  width: "100%",
+                  width: "auto",
                   height: "100%",
-                  objectFit: "cover",
-                  borderRadius: "50%",
+                  objectFit: "contain",
+                  borderRadius: 1,
                 }}
               />
               <Typography
                 sx={{
                   fontFamily: HOME.fontDisplay,
                   fontWeight: 700,
-                  fontSize: { xs: "0.88rem", sm: "0.95rem", md: "1.02rem" },
+                  fontSize: { xs: "0.82rem", sm: "0.88rem", md: "0.92rem" },
                   color: "#fff",
-                  lineHeight: 1.2,
+                  lineHeight: 1.15,
                   letterSpacing: "-0.02em",
                 }}
               >
@@ -146,9 +156,9 @@ export default function Footer() {
               sx={{
                 fontFamily: HOME.fontBody,
                 fontWeight: 600,
-                fontSize: "0.78rem",
+                fontSize: "0.72rem",
                 color: HOME.goldMuted,
-                lineHeight: 1.4,
+                lineHeight: 1.3,
               }}
             >
               Smarter logistics. A faster Kenya.
@@ -157,7 +167,7 @@ export default function Footer() {
 
           <Box>
             <Typography sx={sectionLabelSx}>Quick links</Typography>
-            <Stack spacing={0.75}>
+            <Stack spacing={0.35}>
               {FOOTER_LINKS.map((link) => (
                 <Link
                   key={`${link.label}-${link.sectionId || link.path}`}
@@ -167,16 +177,17 @@ export default function Footer() {
                   sx={{
                     display: "inline-flex",
                     alignItems: "center",
-                    gap: 0.35,
+                    gap: 0.25,
                     color: "rgba(255,255,255,0.85)",
                     fontWeight: 600,
-                    fontSize: "0.88rem",
+                    fontSize: "0.8rem",
+                    lineHeight: 1.35,
                     transition: "color 0.2s ease",
                     "&:hover": { color: HOME.goldMuted },
                   }}
                 >
                   {link.label}
-                  <ArrowForwardRounded sx={{ fontSize: 14, opacity: 0.6 }} />
+                  <ArrowForwardRounded sx={{ fontSize: 12, opacity: 0.6 }} />
                 </Link>
               ))}
             </Stack>
@@ -190,27 +201,27 @@ export default function Footer() {
               sx={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 0.75,
+                gap: 0.6,
                 color: "#fff",
                 fontWeight: 700,
-                fontSize: "0.95rem",
+                fontSize: "0.86rem",
                 "&:hover": { color: HOME.goldMuted },
               }}
             >
-              <PhoneRounded sx={{ fontSize: 18, color: HOME.goldMuted }} />
+              <PhoneRounded sx={{ fontSize: 16, color: HOME.goldMuted }} />
               0704 135317
             </Link>
           </Box>
 
           <Box>
             <Typography sx={sectionLabelSx}>Contact info</Typography>
-            <Stack spacing={1}>
-              <Stack direction="row" spacing={1} alignItems="flex-start">
-                <PlaceOutlined sx={{ fontSize: 18, color: HOME.goldMuted, mt: 0.15 }} />
+            <Stack spacing={0.45}>
+              <Stack direction="row" spacing={0.75} alignItems="center">
+                <PlaceOutlined sx={{ fontSize: 16, color: HOME.goldMuted }} />
                 <Typography sx={bodySx}>Nairobi, Kenya</Typography>
               </Stack>
-              <Stack direction="row" spacing={1} alignItems="flex-start">
-                <EmailOutlined sx={{ fontSize: 18, color: HOME.goldMuted, mt: 0.15 }} />
+              <Stack direction="row" spacing={0.75} alignItems="center">
+                <EmailOutlined sx={{ fontSize: 16, color: HOME.goldMuted }} />
                 <Link
                   href="mailto:loditlogistics@gmail.com"
                   underline="hover"
@@ -235,15 +246,15 @@ export default function Footer() {
             <Typography sx={{ ...sectionLabelSx, width: { md: "100%" }, textAlign: { md: "right" } }}>
               Follow us
             </Typography>
-            <Stack direction="row" spacing={0.75} justifyContent={{ xs: "flex-start", md: "flex-end" }}>
+            <Stack direction="row" spacing={0.5} justifyContent={{ xs: "flex-start", md: "flex-end" }}>
               {SOCIAL.map((social) => (
                 <IconButton
                   key={social.label}
                   aria-label={social.label}
                   size="small"
                   sx={{
-                    width: 34,
-                    height: 34,
+                    width: 28,
+                    height: 28,
                     bgcolor: "rgba(255,255,255,0.08)",
                     border: "1px solid rgba(255,255,255,0.14)",
                     color: "rgba(255,255,255,0.9)",
@@ -261,19 +272,11 @@ export default function Footer() {
           </Box>
         </Box>
 
-        <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.12)" }} />
+        <Divider sx={{ my: 1.15, borderColor: "rgba(255,255,255,0.12)" }} />
 
-        <Stack
-          direction="column"
-          spacing={0.35}
-          alignItems="center"
-          justifyContent="center"
-          sx={{ width: "100%" }}
-        >
-          <Typography sx={{ color: "rgba(255,255,255,0.65)", fontSize: "0.8rem", textAlign: "center" }}>
-            © {year} {HOME.name}. All rights reserved.
-          </Typography>
-        </Stack>
+        <Typography sx={{ color: "rgba(255,255,255,0.65)", fontSize: "0.72rem", textAlign: "center" }}>
+          © {year} {HOME.name}. All rights reserved.
+        </Typography>
       </Box>
     </Box>
   );

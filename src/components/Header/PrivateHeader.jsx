@@ -18,6 +18,7 @@ import {
 } from "@mui/material";
 import {
   BuildRounded,
+  CheckRounded,
   Close,
   DashboardRounded,
   HomeRounded,
@@ -137,6 +138,10 @@ export default function PrivateHeader() {
   const displayName = authUser?.full_name || "Signed in";
   const avatarSrc = authUser?.profile_image_url || "";
   const avatarInitials = initialsFromName(displayName);
+  const isVerifiedDriver =
+    isDriver &&
+    (Boolean(authUser?.driver_verified) ||
+      authUser?.verification_status === "verified");
 
   const handleLogout = () => {
     disconnectRealtime();
@@ -195,6 +200,7 @@ export default function PrivateHeader() {
       </Typography>
       <Box
         sx={{
+          position: "relative",
           p: "2px",
           borderRadius: "50%",
           background: `linear-gradient(135deg, ${BRAND.gold} 0%, ${BRAND.goldMuted} 100%)`,
@@ -216,6 +222,29 @@ export default function PrivateHeader() {
         >
           {avatarInitials}
         </Avatar>
+        {isVerifiedDriver ? (
+          <Box
+            aria-label="Verified driver"
+            title="Verified"
+            sx={{
+              position: "absolute",
+              right: -1,
+              bottom: -1,
+              width: { xs: 16, sm: 18 },
+              height: { xs: 16, sm: 18 },
+              borderRadius: "50%",
+              bgcolor: BRAND.gold,
+              color: "#fff",
+              border: "2px solid #fff",
+              display: "grid",
+              placeItems: "center",
+              boxShadow: "0 2px 6px rgba(8,22,43,0.22)",
+              zIndex: 1,
+            }}
+          >
+            <CheckRounded sx={{ fontSize: { xs: 11, sm: 12 }, fontWeight: 900 }} />
+          </Box>
+        ) : null}
       </Box>
     </Box>
   );
@@ -258,7 +287,12 @@ export default function PrivateHeader() {
               display: { xs: "none", md: "flex" },
               flex: 1,
               justifyContent: "center",
-              gap: 0.75,
+              gap: 0.5,
+              alignItems: "center",
+              /* While hovering any link, hide the active dash so the hover dash leads. */
+              "&:has(button:hover) button[data-active='true']::after": {
+                opacity: 0,
+              },
             }}
           >
             {navItems.map((item) => {
@@ -268,16 +302,46 @@ export default function PrivateHeader() {
                   key={item.route}
                   startIcon={item.icon}
                   onClick={() => go(item.route)}
+                  disableRipple
+                  data-active={active ? "true" : "false"}
                   sx={{
                     textTransform: "none",
                     fontWeight: active ? 800 : 650,
                     color: active ? BRAND.gold : BRAND.navyDeep,
-                    bgcolor: active ? "rgba(241,90,34,0.1)" : "transparent",
-                    borderRadius: 999,
-                    px: 2,
+                    bgcolor: "transparent",
+                    borderRadius: 0,
+                    px: 1.75,
                     py: 1,
+                    minWidth: 0,
+                    position: "relative",
+                    overflow: "visible",
+                    transition: "color 0.2s ease",
+                    "& .MuiButton-startIcon": {
+                      color: "inherit",
+                      transition: "color 0.2s ease",
+                    },
                     "&:hover": {
-                      bgcolor: "rgba(241,90,34,0.08)",
+                      bgcolor: "transparent",
+                      color: BRAND.gold,
+                      "& .MuiButton-startIcon": { color: BRAND.gold },
+                    },
+                    "&::after": {
+                      content: '""',
+                      position: "absolute",
+                      left: "50%",
+                      bottom: 4,
+                      width: active ? "56%" : 0,
+                      height: 3,
+                      borderRadius: "2px 2px 0 0",
+                      backgroundColor: BRAND.gold,
+                      transform: "translateX(-50%)",
+                      opacity: active ? 1 : 0,
+                      transition: "width 0.22s ease, opacity 0.22s ease",
+                      pointerEvents: "none",
+                    },
+                    "&:hover::after": {
+                      width: "56%",
+                      opacity: 1,
                     },
                   }}
                 >
@@ -292,7 +356,8 @@ export default function PrivateHeader() {
               display: "flex",
               ml: "auto",
               alignItems: "center",
-              gap: 0.75,
+              gap: { xs: 0.6, sm: 1 },
+              flexShrink: 0,
             }}
           >
             {isDriver ? <DispatchBell /> : null}

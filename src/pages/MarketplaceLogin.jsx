@@ -10,6 +10,8 @@ import {
   Stack,
   Button,
   Link,
+  Dialog,
+  DialogContent,
   keyframes,
 } from "@mui/material";
 import {
@@ -19,6 +21,10 @@ import {
   VisibilityOff,
   Clear,
   ArrowBack,
+  ArrowForward,
+  Close,
+  LockResetOutlined,
+  MarkEmailReadOutlined,
   PhotoCameraOutlined,
   BookmarkAddedOutlined,
   LocalShippingOutlined,
@@ -32,6 +38,29 @@ import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 const LOGIN_CIRCLE_LEFT = "/images/services/real/marketplace-booking.jpg";
 const LOGIN_CIRCLE_RIGHT = "/images/services/real/delivery-management.jpg";
 const LOGIN_PANEL_BG = "/images/services/real/enterprise-logistics.jpg";
+
+const loditSwal = Swal.mixin({
+  buttonsStyling: false,
+  reverseButtons: true,
+  focusConfirm: true,
+  customClass: {
+    container: "lodit-swal-container",
+    popup: "lodit-swal-popup",
+    title: "lodit-swal-title",
+    htmlContainer: "lodit-swal-text",
+    confirmButton: "lodit-swal-confirm",
+    cancelButton: "lodit-swal-cancel",
+    icon: "lodit-swal-icon",
+    actions: "lodit-swal-actions",
+    timerProgressBar: "lodit-swal-timer",
+  },
+  showClass: {
+    popup: "lodit-swal-show",
+  },
+  hideClass: {
+    popup: "",
+  },
+});
 
 const fadeUp = keyframes`
   from { opacity: 0; transform: translateY(18px); }
@@ -120,6 +149,11 @@ export default function MarketplaceLogin() {
   const [registerAs, setRegisterAs] = useState(() =>
     searchParams.get("as") === "driver" ? "driver" : "customer"
   );
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState("");
+  const [forgotSentTo, setForgotSentTo] = useState("");
 
   useEffect(() => {
     const emailFromQuery = searchParams.get("email");
@@ -148,19 +182,19 @@ export default function MarketplaceLogin() {
       reason = "";
     }
     if (reason === "account_inactive") {
-      void Swal.fire({
+      void loditSwal.fire({
         icon: "info",
         title: "Account inactive",
         text: "This account is inactive. Contact support if you should have access.",
-        confirmButtonColor: HOME.green,
+        confirmButtonText: "Got it",
       });
     } else if (reason === "idle_timeout") {
-      void Swal.fire({
+      void loditSwal.fire({
         icon: "info",
         title: "Signed out",
         text: "You were signed out after a period of inactivity.",
-        confirmButtonColor: HOME.green,
         timer: 2200,
+        timerProgressBar: true,
         showConfirmButton: false,
       });
     }
@@ -202,11 +236,11 @@ export default function MarketplaceLogin() {
   const handleLogin = async (e) => {
     e.preventDefault();
     if (!identifier.trim() || !password) {
-      Swal.fire({
+      loditSwal.fire({
         icon: "warning",
         title: "Missing details",
         text: "Enter your email and password.",
-        confirmButtonColor: HOME.green,
+        confirmButtonText: "Try again",
       });
       return;
     }
@@ -231,12 +265,12 @@ export default function MarketplaceLogin() {
       localStorage.setItem("token", token);
       localStorage.setItem("user", JSON.stringify(user));
 
-      Swal.fire({
+      loditSwal.fire({
         icon: "success",
         title: "Welcome",
         text: `Signed in as ${user.full_name || "user"}`,
-        confirmButtonColor: HOME.green,
         timer: 1600,
+        timerProgressBar: true,
         showConfirmButton: false,
       });
 
@@ -248,11 +282,11 @@ export default function MarketplaceLogin() {
         navigate("/", { replace: true });
       }
     } catch (err) {
-      await Swal.fire({
+      await loditSwal.fire({
         icon: "error",
         title: "Login failed",
         text: err.message || "Please check your credentials.",
-        confirmButtonColor: HOME.green,
+        confirmButtonText: "Try again",
       });
     } finally {
       setLoading(false);
@@ -262,11 +296,11 @@ export default function MarketplaceLogin() {
   const handleRegister = async (e) => {
     e.preventDefault();
     if (!fullName.trim() || !identifier.trim() || !password || !phone.trim()) {
-      Swal.fire({
+      loditSwal.fire({
         icon: "warning",
         title: "Missing details",
         text: "Enter your full name, email, phone and password.",
-        confirmButtonColor: HOME.green,
+        confirmButtonText: "Try again",
       });
       return;
     }
@@ -289,15 +323,15 @@ export default function MarketplaceLogin() {
         throw new Error(data.message || "Registration failed");
       }
 
-      await Swal.fire({
+      await loditSwal.fire({
         icon: "success",
         title: "Registration successful",
         text:
           registerAs === "driver"
             ? "Account created. Sign in, then complete your driver profile."
             : "Your customer account is ready. Please sign in.",
-        confirmButtonColor: HOME.green,
         timer: 1800,
+        timerProgressBar: true,
         showConfirmButton: false,
       });
 
@@ -309,49 +343,52 @@ export default function MarketplaceLogin() {
       setFullName("");
       setPhone("");
     } catch (err) {
-      await Swal.fire({
+      await loditSwal.fire({
         icon: "error",
         title: "Registration failed",
         text: err.message || "Please try again.",
-        confirmButtonColor: HOME.green,
+        confirmButtonText: "Try again",
       });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleForgot = async () => {
-    const { value: email } = await Swal.fire({
-      title: "Forgot password?",
-      input: "email",
-      inputLabel: "Enter the email on your account",
-      inputPlaceholder: "you@example.com",
-      showCancelButton: true,
-      confirmButtonText: "Send reset",
-      confirmButtonColor: HOME.green,
-      cancelButtonColor: HOME.inkSoft,
-    });
-    if (!email) return;
+  const openForgot = () => {
+    setForgotEmail(identifier.trim());
+    setForgotError("");
+    setForgotSentTo("");
+    setForgotOpen(true);
+  };
+
+  const closeForgot = () => {
+    if (forgotLoading) return;
+    setForgotOpen(false);
+    setForgotError("");
+    setForgotSentTo("");
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e?.preventDefault?.();
+    const email = forgotEmail.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setForgotError("Enter a valid email address.");
+      return;
+    }
+    setForgotLoading(true);
+    setForgotError("");
     try {
       const res = await fetch("/api/auth/forgot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const data = await res.json().catch(() => ({}));
-      Swal.fire({
-        icon: "success",
-        title: "Check your email",
-        text: data.message || "If that account exists, reset instructions were sent.",
-        confirmButtonColor: HOME.green,
-      });
+      await res.json().catch(() => ({}));
+      setForgotSentTo(email);
     } catch {
-      Swal.fire({
-        icon: "error",
-        title: "Request failed",
-        text: "Please try again later.",
-        confirmButtonColor: HOME.green,
-      });
+      setForgotError("Request failed. Please try again later.");
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -501,19 +538,19 @@ export default function MarketplaceLogin() {
                   fontFamily: HOME.fontDisplay,
                   fontWeight: 700,
                   fontSize: {
-                    xs: "2.35rem",
-                    sm: "2.6rem",
-                    md: "2.15rem",
-                    lg: "2.45rem",
-                    xl: "2.65rem",
+                    xs: "2rem",
+                    sm: "2.2rem",
+                    md: "1.85rem",
+                    lg: "2.1rem",
+                    xl: "2.25rem",
                   },
                   color: HOME.navyDeep,
                   lineHeight: 1.05,
                   letterSpacing: "-0.02em",
                   mb: { xs: 1.1, md: 0.65 },
                   display: { xs: "none", md: "block" },
-                  [SHORT]: { fontSize: "1.9rem", mb: 0.3 },
-                  [MICRO]: { fontSize: "1.35rem", mb: 0.4 },
+                  [SHORT]: { fontSize: "1.65rem", mb: 0.3 },
+                  [MICRO]: { fontSize: "1.2rem", mb: 0.4 },
                 }}
               >
                 LODIT
@@ -657,7 +694,11 @@ export default function MarketplaceLogin() {
               <Typography
                 component="label"
                 htmlFor="login-identifier"
-                sx={{ ...labelSx, mb: { md: isRegister ? 0.4 : 0.55, lg: isRegister ? 0.45 : 0.75 }, fontSize: isRegister ? "0.66rem" : undefined }}
+                sx={{
+                  ...labelSx,
+                  mb: { md: isRegister ? 0.4 : 0.55, lg: isRegister ? 0.45 : 0.75 },
+                  fontSize: "0.66rem",
+                }}
               >
                 Email
               </Typography>
@@ -700,7 +741,11 @@ export default function MarketplaceLogin() {
               <Typography
                 component="label"
                 htmlFor="login-password"
-                sx={{ ...labelSx, mb: { md: isRegister ? 0.4 : 0.55, lg: isRegister ? 0.45 : 0.75 }, fontSize: isRegister ? "0.66rem" : undefined }}
+                sx={{
+                  ...labelSx,
+                  mb: { md: isRegister ? 0.4 : 0.55, lg: isRegister ? 0.45 : 0.75 },
+                  fontSize: "0.66rem",
+                }}
               >
                 Password
               </Typography>
@@ -761,7 +806,7 @@ export default function MarketplaceLogin() {
                 <Link
                   component="button"
                   type="button"
-                  onClick={handleForgot}
+                  onClick={openForgot}
                   underline="hover"
                   sx={{
                     fontSize: "0.82rem",
@@ -946,43 +991,6 @@ export default function MarketplaceLogin() {
             pointerEvents: "none",
           }}
         />
-
-        <Box
-          sx={{
-            position: "relative",
-            zIndex: 1,
-            flexShrink: 0,
-            px: { md: 3.5, lg: 5, xl: 6 },
-            pt: { md: 2.5, lg: 3.5, xl: 4.5 },
-            animation: `${fadeUp} 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both`,
-          }}
-        >
-          <Typography
-            sx={{
-              fontFamily: HOME.fontDisplay,
-              fontWeight: 700,
-              fontSize: { md: "1.85rem", lg: "2.35rem", xl: "2.7rem" },
-              color: "#fff",
-              lineHeight: 1.12,
-              letterSpacing: "-0.02em",
-              maxWidth: 440,
-              textShadow: "0 12px 40px rgba(0,0,0,0.25)",
-            }}
-          >
-            Move goods faster with confidence.
-          </Typography>
-          <Typography
-            sx={{
-              mt: { md: 0.85, lg: 1.15 },
-              color: "rgba(255,255,255,0.86)",
-              fontSize: { md: "0.88rem", lg: "0.98rem" },
-              lineHeight: 1.45,
-              maxWidth: 400,
-            }}
-          >
-            Intelligent matching, transparent pricing, and real-time delivery visibility.
-          </Typography>
-        </Box>
 
         <Box
           sx={{
@@ -1227,6 +1235,342 @@ export default function MarketplaceLogin() {
           </Typography>
         </Box>
       </Box>
+
+      <Dialog
+        open={forgotOpen}
+        onClose={closeForgot}
+        maxWidth="xs"
+        fullWidth
+        slotProps={{
+          backdrop: {
+            sx: {
+              bgcolor: "rgba(6, 20, 40, 0.58)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
+            },
+          },
+          paper: {
+            sx: {
+              position: "relative",
+              borderRadius: { xs: "22px", sm: "26px" },
+              overflow: "hidden",
+              bgcolor: "#fff",
+              backgroundImage: `
+                radial-gradient(ellipse 80% 55% at 0% 0%, rgba(27,94,168,0.08) 0%, transparent 55%),
+                radial-gradient(ellipse 60% 45% at 100% 100%, rgba(241,90,34,0.08) 0%, transparent 50%)
+              `,
+              color: HOME.navyDeep,
+              border: "1px solid rgba(11, 31, 58, 0.08)",
+              boxShadow: `
+                0 40px 90px -28px rgba(6, 20, 40, 0.55),
+                0 0 0 1px rgba(255,255,255,0.5) inset
+              `,
+              m: 2,
+              maxWidth: { xs: 400, sm: 440 },
+              animation: `${fadeUp} 0.4s cubic-bezier(0.22, 1, 0.36, 1) both`,
+              "&::before": {
+                content: '""',
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 4,
+                background: `linear-gradient(90deg, ${HOME.navyDeep} 0%, ${HOME.gold} 55%, ${HOME.goldMuted} 100%)`,
+              },
+            },
+          },
+        }}
+      >
+        <IconButton
+          onClick={closeForgot}
+          disabled={forgotLoading}
+          aria-label="Close"
+          sx={{
+            position: "absolute",
+            top: 12,
+            right: 12,
+            zIndex: 2,
+            width: 36,
+            height: 36,
+            color: HOME.inkSoft,
+            "&:hover": {
+              bgcolor: "rgba(241,90,34,0.1)",
+              color: HOME.gold,
+            },
+          }}
+        >
+          <Close sx={{ fontSize: 18 }} />
+        </IconButton>
+
+        <DialogContent
+          sx={{
+            px: { xs: 2.75, sm: 3.5 },
+            pt: { xs: 3.25, sm: 3.75 },
+            pb: { xs: 3, sm: 3.5 },
+          }}
+        >
+          {forgotSentTo ? (
+            <Box sx={{ textAlign: "center" }}>
+              <Box
+                sx={{
+                  width: 64,
+                  height: 64,
+                  mx: "auto",
+                  mb: 2,
+                  borderRadius: "20px",
+                  display: "grid",
+                  placeItems: "center",
+                  background: `linear-gradient(145deg, rgba(27,94,168,0.12) 0%, rgba(241,90,34,0.14) 100%)`,
+                  border: "1px solid rgba(11,31,58,0.08)",
+                  color: HOME.gold,
+                }}
+              >
+                <MarkEmailReadOutlined sx={{ fontSize: 30 }} />
+              </Box>
+
+              <Typography
+                sx={{
+                  fontFamily: HOME.fontBody,
+                  fontSize: "0.7rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  color: HOME.gold,
+                  mb: 1,
+                }}
+              >
+                Link sent
+              </Typography>
+
+              <Typography
+                sx={{
+                  fontFamily: HOME.fontDisplay,
+                  fontWeight: 800,
+                  fontSize: { xs: "1.55rem", sm: "1.75rem" },
+                  letterSpacing: "-0.03em",
+                  lineHeight: 1.15,
+                  color: HOME.navyDeep,
+                  mb: 1,
+                }}
+              >
+                Check your inbox
+              </Typography>
+
+              <Typography
+                sx={{
+                  fontFamily: HOME.fontBody,
+                  color: HOME.inkMuted,
+                  fontSize: "0.92rem",
+                  lineHeight: 1.55,
+                  mb: 2.5,
+                  px: 0.5,
+                }}
+              >
+                We sent a secure reset link to{" "}
+                <Box
+                  component="span"
+                  sx={{ fontWeight: 700, color: HOME.navyDeep, wordBreak: "break-all" }}
+                >
+                  {forgotSentTo}
+                </Box>
+                . It may take a minute — check spam if you don&apos;t see it.
+              </Typography>
+
+              <Button
+                fullWidth
+                variant="contained"
+                onClick={closeForgot}
+                endIcon={<ArrowForward sx={{ fontSize: 18 }} />}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 800,
+                  fontFamily: HOME.fontBody,
+                  fontSize: "0.95rem",
+                  borderRadius: "12px",
+                  py: 1.35,
+                  color: "#fff",
+                  background: `linear-gradient(135deg, ${HOME.green} 0%, #0E3D73 100%)`,
+                  boxShadow: "0 14px 32px rgba(27,94,168,0.28)",
+                  "&:hover": {
+                    background: `linear-gradient(135deg, #0E3D73 0%, ${HOME.green} 100%)`,
+                    boxShadow: "0 18px 36px rgba(27,94,168,0.34)",
+                  },
+                }}
+              >
+                Back to sign in
+              </Button>
+            </Box>
+          ) : (
+            <Box>
+              <Box sx={{ textAlign: "center", mb: 2.5 }}>
+                <Box
+                  sx={{
+                    width: 64,
+                    height: 64,
+                    mx: "auto",
+                    mb: 1.75,
+                    borderRadius: "20px",
+                    display: "grid",
+                    placeItems: "center",
+                    background: `linear-gradient(145deg, rgba(27,94,168,0.12) 0%, rgba(241,90,34,0.14) 100%)`,
+                    border: "1px solid rgba(11,31,58,0.08)",
+                    color: HOME.navyDeep,
+                  }}
+                >
+                  <LockResetOutlined sx={{ fontSize: 30 }} />
+                </Box>
+
+                <Typography
+                  sx={{
+                    fontFamily: HOME.fontBody,
+                    fontSize: "0.7rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.14em",
+                    textTransform: "uppercase",
+                    color: HOME.gold,
+                    mb: 1,
+                  }}
+                >
+                  Password recovery
+                </Typography>
+
+                <Typography
+                  sx={{
+                    fontFamily: HOME.fontDisplay,
+                    fontWeight: 800,
+                    fontSize: { xs: "1.55rem", sm: "1.75rem" },
+                    letterSpacing: "-0.03em",
+                    lineHeight: 1.15,
+                    color: HOME.navyDeep,
+                    mb: 1,
+                  }}
+                >
+                  Forgot password?
+                </Typography>
+
+                <Typography
+                  sx={{
+                    fontFamily: HOME.fontBody,
+                    color: HOME.inkMuted,
+                    fontSize: "0.92rem",
+                    lineHeight: 1.55,
+                    px: 0.5,
+                  }}
+                >
+                  Enter the email on your account and we&apos;ll send a secure link to reset your password.
+                </Typography>
+              </Box>
+
+              <Box
+                component="form"
+                noValidate
+                onSubmit={handleForgotSubmit}
+                sx={{ display: "flex", flexDirection: "column", gap: 2 }}
+              >
+                <Box>
+                  <Typography component="label" htmlFor="forgot-email" sx={labelSx}>
+                    Email address
+                  </Typography>
+                  <TextField
+                    id="forgot-email"
+                    type="email"
+                    fullWidth
+                    autoFocus
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={forgotEmail}
+                    onChange={(e) => {
+                      setForgotEmail(e.target.value);
+                      if (forgotError) setForgotError("");
+                    }}
+                    error={Boolean(forgotError)}
+                    helperText={forgotError || " "}
+                    FormHelperTextProps={{
+                      sx: {
+                        mx: 0.5,
+                        mt: 0.6,
+                        minHeight: 18,
+                        fontFamily: HOME.fontBody,
+                        fontSize: "0.78rem",
+                        fontWeight: forgotError ? 600 : 400,
+                      },
+                    }}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <EmailOutlined sx={{ color: HOME.inkSoft, fontSize: 20 }} />
+                        </InputAdornment>
+                      ),
+                    }}
+                    sx={{
+                      ...fieldSx,
+                      "& .MuiFormHelperText-root": {
+                        color: forgotError ? "#c62828" : "transparent",
+                      },
+                    }}
+                  />
+                </Box>
+
+                <Button
+                  type="submit"
+                  fullWidth
+                  disabled={forgotLoading}
+                  endIcon={
+                    forgotLoading ? (
+                      <CircularProgress size={18} color="inherit" />
+                    ) : (
+                      <ArrowForward sx={{ fontSize: 18 }} />
+                    )
+                  }
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 800,
+                    fontFamily: HOME.fontBody,
+                    fontSize: "0.95rem",
+                    borderRadius: "12px",
+                    py: 1.35,
+                    color: "#fff",
+                    background: `linear-gradient(135deg, ${HOME.green} 0%, #0E3D73 100%)`,
+                    boxShadow: "0 14px 32px rgba(27,94,168,0.28)",
+                    transition: "transform 0.2s ease, box-shadow 0.2s ease",
+                    "&:hover": {
+                      background: `linear-gradient(135deg, #0E3D73 0%, ${HOME.green} 100%)`,
+                      transform: "translateY(-1px)",
+                      boxShadow: "0 18px 36px rgba(27,94,168,0.34)",
+                    },
+                    "&.Mui-disabled": {
+                      bgcolor: "rgba(27,94,168,0.45)",
+                      color: "#fff",
+                    },
+                  }}
+                >
+                  {forgotLoading ? "Sending…" : "Send reset link"}
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={closeForgot}
+                  disabled={forgotLoading}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 700,
+                    fontFamily: HOME.fontBody,
+                    fontSize: "0.88rem",
+                    color: HOME.inkSoft,
+                    bgcolor: "transparent",
+                    "&:hover": {
+                      bgcolor: "rgba(11,31,58,0.04)",
+                      color: HOME.navyDeep,
+                    },
+                  }}
+                >
+                  Back to sign in
+                </Button>
+              </Box>
+            </Box>
+          )}
+        </DialogContent>
+      </Dialog>
     </Box>
   );
 }

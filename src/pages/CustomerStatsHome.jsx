@@ -7,8 +7,8 @@ import {
   Button,
   Card,
   Chip,
-  CircularProgress,
   LinearProgress,
+  Skeleton,
   Stack,
   Typography,
 } from "@mui/material";
@@ -309,9 +309,51 @@ export default function CustomerStatsHome() {
       ) : null}
 
       {loading && !data ? (
-        <Box sx={{ py: 10, display: "grid", placeItems: "center" }}>
-          <CircularProgress />
-        </Box>
+        <Stack spacing={2}>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                sm: "repeat(2, minmax(0, 1fr))",
+                lg: "repeat(3, minmax(0, 1fr))",
+              },
+              gap: 1.75,
+            }}
+          >
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <Skeleton
+                key={i}
+                variant="rounded"
+                animation="wave"
+                sx={{ height: 112, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+              />
+            ))}
+          </Box>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1.5fr) minmax(0, 1fr)" },
+              gap: 2.5,
+            }}
+          >
+            <Skeleton
+              variant="rounded"
+              animation="wave"
+              sx={{ height: 320, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+            />
+            <Skeleton
+              variant="rounded"
+              animation="wave"
+              sx={{ height: 320, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+            />
+          </Box>
+          <Skeleton
+            variant="rounded"
+            animation="wave"
+            sx={{ height: 220, borderRadius: 3.5, bgcolor: "rgba(11,31,58,0.06)" }}
+          />
+        </Stack>
       ) : (
         <Stack spacing={2}>
           {/* KPI Grid */}
