@@ -11,9 +11,8 @@ import { useNavigate } from "react-router-dom";
 import { BRAND } from "../../brand";
 import { HOME } from "./homeShared";
 
-const HERO_VIDEO_DESKTOP_SRC = "/videos/lodit-hero-desktop.mp4";
-const HERO_VIDEO_MOBILE_SRC = "/videos/lodit-hero-mobile.mp4";
-const HERO_VIDEO_FALLBACK_SRC = "/videos/lodit-services-overview.mp4";
+/** Single shipped hero asset — keep in sync with index.html preload. */
+const HERO_VIDEO_SRC = "/videos/lodit-services-overview.mp4";
 const HERO_VIDEO_ALT =
   "LODIT logistics services overview — marketplace booking, cargo intelligence, vehicle matching, pricing, delivery, fleet tools, enterprise logistics, and analytics";
 
@@ -96,15 +95,28 @@ const secondaryCtaSx = {
   },
 };
 
-function HeroVideo({ isDesktop }) {
+function HeroVideo() {
   const videoRef = useRef(null);
   const [videoReady, setVideoReady] = useState(false);
   const saveData =
     typeof navigator !== "undefined" && Boolean(navigator.connection?.saveData);
-  const preferredSrc = isDesktop ? HERO_VIDEO_DESKTOP_SRC : HERO_VIDEO_MOBILE_SRC;
 
   useEffect(() => {
     if (saveData) return undefined;
+
+    /* Reinforce document preload so the hero wins bandwidth after hydration. */
+    const existing = document.querySelector(`link[data-lodit-hero-video="1"]`);
+    if (!existing) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "video";
+      link.href = HERO_VIDEO_SRC;
+      link.type = "video/mp4";
+      link.setAttribute("fetchpriority", "high");
+      link.setAttribute("data-lodit-hero-video", "1");
+      document.head.appendChild(link);
+    }
+
     const video = videoRef.current;
     if (!video) return undefined;
 
@@ -127,7 +139,7 @@ function HeroVideo({ isDesktop }) {
       video.removeEventListener("canplay", tryPlay);
       video.removeEventListener("playing", handlePlaying);
     };
-  }, [preferredSrc, saveData]);
+  }, [saveData]);
 
   return (
     <Box
@@ -141,12 +153,12 @@ function HeroVideo({ isDesktop }) {
         <Box
           component="video"
           ref={videoRef}
-          key={preferredSrc}
+          src={HERO_VIDEO_SRC}
           muted
           loop
           playsInline
           autoPlay
-          preload="metadata"
+          preload="auto"
           aria-label={HERO_VIDEO_ALT}
           sx={{
             position: "absolute",
@@ -159,10 +171,7 @@ function HeroVideo({ isDesktop }) {
             opacity: videoReady ? 1 : 0,
             transition: "opacity 0.35s ease",
           }}
-        >
-          <source src={preferredSrc} type="video/mp4" />
-          <source src={HERO_VIDEO_FALLBACK_SRC} type="video/mp4" />
-        </Box>
+        />
       ) : null}
     </Box>
   );
@@ -460,7 +469,7 @@ export default function HeroSection() {
       >
         {isDesktop ? (
           <HeroDesktopCurvedSplit>
-            <HeroVideo isDesktop />
+            <HeroVideo />
           </HeroDesktopCurvedSplit>
         ) : null}
 
@@ -606,7 +615,7 @@ export default function HeroSection() {
                   bgcolor: BRAND.navyDeep,
                 }}
               >
-                <HeroVideo isDesktop={false} />
+                <HeroVideo />
               </Box>
             </Box>
           ) : null}
