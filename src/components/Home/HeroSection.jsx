@@ -11,8 +11,9 @@ import { useNavigate } from "react-router-dom";
 import { BRAND } from "../../brand";
 import { HOME } from "./homeShared";
 
-/** Single shipped hero asset — keep in sync with index.html preload. */
+/** Single shipped hero asset — keep in sync with index.html poster preload. */
 const HERO_VIDEO_SRC = "/videos/lodit-services-overview.mp4";
+const HERO_POSTER_SRC = "/videos/lodit-services-overview-poster.jpg";
 const HERO_VIDEO_ALT =
   "LODIT logistics services overview — marketplace booking, cargo intelligence, vehicle matching, pricing, delivery, fleet tools, enterprise logistics, and analytics";
 
@@ -104,19 +105,6 @@ function HeroVideo() {
   useEffect(() => {
     if (saveData) return undefined;
 
-    /* Reinforce document preload so the hero wins bandwidth after hydration. */
-    const existing = document.querySelector(`link[data-lodit-hero-video="1"]`);
-    if (!existing) {
-      const link = document.createElement("link");
-      link.rel = "preload";
-      link.as = "video";
-      link.href = HERO_VIDEO_SRC;
-      link.type = "video/mp4";
-      link.setAttribute("fetchpriority", "high");
-      link.setAttribute("data-lodit-hero-video", "1");
-      document.head.appendChild(link);
-    }
-
     const video = videoRef.current;
     if (!video) return undefined;
 
@@ -149,11 +137,29 @@ function HeroVideo() {
         bgcolor: BRAND.navyDeep,
       }}
     >
+      <Box
+        component="img"
+        src={HERO_POSTER_SRC}
+        alt=""
+        aria-hidden
+        sx={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          objectPosition: "center",
+          display: "block",
+          opacity: videoReady ? 0 : 1,
+          transition: "opacity 0.35s ease",
+        }}
+      />
       {!saveData ? (
         <Box
           component="video"
           ref={videoRef}
           src={HERO_VIDEO_SRC}
+          poster={HERO_POSTER_SRC}
           muted
           loop
           playsInline

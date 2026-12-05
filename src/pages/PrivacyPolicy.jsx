@@ -1,6 +1,6 @@
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Box, Chip, IconButton, Stack, Typography } from "@mui/material";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import FolderSharedOutlinedIcon from "@mui/icons-material/FolderSharedOutlined";
@@ -132,73 +132,74 @@ export default function PrivacyPolicy() {
       >
         <Stack
           direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          flexWrap="wrap"
-          useFlexGap
-          spacing={1.5}
-          sx={{ mb: 2, position: "relative", zIndex: 1 }}
+          alignItems="flex-start"
+          spacing={1}
+          sx={{ position: "relative", zIndex: 1 }}
         >
-          <Button
-            startIcon={<ArrowBackRoundedIcon />}
+          <IconButton
             onClick={handleBack}
+            aria-label="Go back"
             size="small"
             sx={{
+              mt: { xs: 0.35, sm: 0.55 },
               color: "#fff",
               bgcolor: "rgba(255,255,255,0.12)",
               border: "1px solid rgba(255,255,255,0.2)",
-              borderRadius: "999px",
-              px: 1.75,
-              py: 0.6,
-              textTransform: "none",
-              fontWeight: 700,
-              fontSize: "0.82rem",
               "&:hover": {
                 bgcolor: "rgba(255,255,255,0.22)",
               },
             }}
           >
-            Back
-          </Button>
-          <Chip
-            icon={<ShieldOutlinedIcon sx={{ fontSize: "1rem !important", color: "#fed7aa !important" }} />}
-            label="Kenya Data Protection Act, 2019"
-            size="small"
-            sx={{
-              bgcolor: "rgba(241,90,34,0.22)",
-              color: "#fed7aa",
-              border: "1px solid rgba(241,90,34,0.35)",
-              fontWeight: 700,
-              fontSize: "0.74rem",
-            }}
-          />
-        </Stack>
+            <ArrowBackRoundedIcon fontSize="small" />
+          </IconButton>
 
-        <Box sx={{ position: "relative", zIndex: 1 }}>
-          <Typography
-            component="h1"
-            sx={{
-              fontFamily: HOME.fontDisplay,
-              fontWeight: 800,
-              fontSize: { xs: "1.6rem", sm: "2rem", md: "2.35rem" },
-              lineHeight: 1.12,
-              letterSpacing: "-0.02em",
-            }}
-          >
-            Privacy Policy
-          </Typography>
-          <Typography
-            sx={{
-              color: "rgba(255,255,255,0.78)",
-              fontSize: { xs: "0.9rem", sm: "0.98rem" },
-              mt: 0.9,
-              maxWidth: 760,
-              lineHeight: 1.55,
-            }}
-          >
-            This explains how LODIT collects and uses personal information, in line with Kenya&apos;s Data Protection Act, 2019.
-          </Typography>
-        </Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Stack
+              direction="row"
+              alignItems="center"
+              justifyContent="space-between"
+              flexWrap="wrap"
+              useFlexGap
+              spacing={1.25}
+              sx={{ mb: 0.9 }}
+            >
+              <Typography
+                component="h1"
+                sx={{
+                  fontFamily: HOME.fontDisplay,
+                  fontWeight: 800,
+                  fontSize: { xs: "1.6rem", sm: "2rem", md: "2.35rem" },
+                  lineHeight: 1.12,
+                  letterSpacing: "-0.02em",
+                }}
+              >
+                Privacy Policy
+              </Typography>
+              <Chip
+                icon={<ShieldOutlinedIcon sx={{ fontSize: "1rem !important", color: "#fed7aa !important" }} />}
+                label="Kenya Data Protection Act, 2019"
+                size="small"
+                sx={{
+                  bgcolor: "rgba(241,90,34,0.22)",
+                  color: "#fed7aa",
+                  border: "1px solid rgba(241,90,34,0.35)",
+                  fontWeight: 700,
+                  fontSize: "0.74rem",
+                }}
+              />
+            </Stack>
+            <Typography
+              sx={{
+                color: "rgba(255,255,255,0.78)",
+                fontSize: { xs: "0.9rem", sm: "0.98rem" },
+                maxWidth: 760,
+                lineHeight: 1.55,
+              }}
+            >
+              This explains how LODIT collects and uses personal information, in line with Kenya&apos;s Data Protection Act, 2019.
+            </Typography>
+          </Box>
+        </Stack>
       </Box>
 
       {/* Responsive Edge-to-Edge Policy Grid */}
