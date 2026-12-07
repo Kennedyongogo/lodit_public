@@ -338,18 +338,22 @@ export default function LoditAssistant({ guest = false }) {
             <Box
               sx={{
                 position: "fixed",
-                right: { xs: 0, sm: 22 },
-                bottom: { xs: 0, sm: 92 },
-                left: { xs: 0, sm: "auto" },
-                top: { xs: 0, sm: "auto" },
-                width: { xs: "100%", sm: 390 },
-                height: { xs: "100dvh", sm: "min(640px, calc(100dvh - 120px))" },
+                right: { xs: 14, sm: 22 },
+                bottom: { xs: 84, sm: 92 },
+                left: "auto",
+                top: "auto",
+                width: { xs: "min(360px, calc(100vw - 28px))", sm: 390 },
+                height: {
+                  xs: "min(520px, calc(100dvh - 110px))",
+                  sm: "min(640px, calc(100dvh - 120px))",
+                },
+                maxHeight: { xs: "calc(100svh - 110px)", sm: "calc(100dvh - 120px)" },
                 display: "flex",
                 flexDirection: "column",
                 bgcolor: "#F4F7FB",
-                borderRadius: { xs: 0, sm: 4 },
-                border: { xs: "none", sm: `1px solid ${BORDER}` },
-                boxShadow: { xs: "none", sm: "0 24px 60px rgba(7,20,38,0.28)" },
+                borderRadius: 4,
+                border: `1px solid ${BORDER}`,
+                boxShadow: "0 24px 60px rgba(7,20,38,0.28)",
                 overflow: "hidden",
               }}
             >

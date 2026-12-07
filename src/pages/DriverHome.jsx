@@ -761,94 +761,114 @@ export default function DriverHome() {
                 <Box
                   sx={{
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 1.25,
-                    flexWrap: "wrap",
+                    flexDirection: "column",
+                    gap: 1,
                     px: { xs: 1.75, sm: 2.25 },
                     py: 1.25,
                     borderBottom: "1px solid rgba(11,31,58,0.08)",
                     bgcolor: "rgba(255,255,255,0.92)",
                   }}
                 >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography
-                      sx={{
-                        fontFamily: HOME.fontDisplay,
-                        fontWeight: 800,
-                        fontSize: "1rem",
-                        color: HOME.navyDeep,
-                      }}
-                    >
-                      Kenya operations map
-                    </Typography>
-                    <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
-                      {location
-                        ? `Your GPS: ${Number(location.latitude).toFixed(4)}, ${Number(location.longitude).toFixed(4)}`
-                        : "Focused on Kenya · live GPS syncs automatically"}
-                    </Typography>
-                  </Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <ButtonGroup size="small" variant="outlined" aria-label="Workspace map view">
-                      <Button
-                        type="button"
-                        startIcon={<MapRoundedIcon sx={{ fontSize: 15 }} />}
-                        onClick={() => setMapBase("osm")}
+                  <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography
                         sx={{
-                          textTransform: "none",
-                          fontWeight: 700,
-                          fontSize: "0.76rem",
-                          px: 1.15,
-                          color: mapBase === "osm" ? "#fff" : HOME.navyDeep,
-                          bgcolor: mapBase === "osm" ? HOME.navyDeep : "#fff",
-                          borderColor: "rgba(11,31,58,0.16)",
-                          "&:hover": {
-                            bgcolor: mapBase === "osm" ? HOME.navyMid : "rgba(11,31,58,0.04)",
-                            borderColor: "rgba(11,31,58,0.16)",
-                          },
+                          fontFamily: HOME.fontDisplay,
+                          fontWeight: 800,
+                          fontSize: { xs: "0.95rem", sm: "1rem" },
+                          color: HOME.navyDeep,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
                         }}
                       >
-                        Map
-                      </Button>
-                      <Button
-                        type="button"
-                        startIcon={<SatelliteAltRoundedIcon sx={{ fontSize: 15 }} />}
-                        onClick={() => setMapBase("satellite")}
+                        Kenya operations map
+                      </Typography>
+                      <Typography
                         sx={{
-                          textTransform: "none",
-                          fontWeight: 700,
-                          fontSize: "0.76rem",
-                          px: 1.15,
-                          color: mapBase === "satellite" ? "#fff" : HOME.navyDeep,
-                          bgcolor: mapBase === "satellite" ? HOME.navyDeep : "#fff",
-                          borderColor: "rgba(11,31,58,0.16)",
-                          "&:hover": {
-                            bgcolor: mapBase === "satellite" ? HOME.navyMid : "rgba(11,31,58,0.04)",
-                            borderColor: "rgba(11,31,58,0.16)",
-                          },
+                          fontSize: "0.78rem",
+                          color: HOME.inkMuted,
+                          display: { xs: "none", sm: "block" },
                         }}
+                        noWrap
                       >
-                        Satellite
-                      </Button>
-                    </ButtonGroup>
+                        {location
+                          ? `Your GPS: ${Number(location.latitude).toFixed(4)}, ${Number(location.longitude).toFixed(4)}`
+                          : "Focused on Kenya · live GPS syncs automatically"}
+                      </Typography>
+                    </Box>
+
                     <Button
                       size="small"
                       variant="outlined"
                       startIcon={<OpenInFullRoundedIcon sx={{ fontSize: 15 }} />}
                       onClick={() => navigate("/driver/map")}
                       sx={{
+                        flexShrink: 0,
+                        ml: "auto",
                         textTransform: "none",
                         fontWeight: 700,
                         fontSize: "0.76rem",
                         color: HOME.navyDeep,
                         borderColor: "rgba(11,31,58,0.16)",
                         borderRadius: 1.5,
+                        whiteSpace: "nowrap",
                         "&:hover": { borderColor: HOME.gold, bgcolor: "rgba(241,90,34,0.06)" },
                       }}
                     >
                       Full map
                     </Button>
                   </Stack>
+
+                  <ButtonGroup
+                    size="small"
+                    variant="outlined"
+                    aria-label="Workspace map view"
+                    sx={{ alignSelf: { xs: "stretch", sm: "flex-start" } }}
+                  >
+                    <Button
+                      type="button"
+                      startIcon={<MapRoundedIcon sx={{ fontSize: 15 }} />}
+                      onClick={() => setMapBase("osm")}
+                      sx={{
+                        flex: { xs: 1, sm: "initial" },
+                        textTransform: "none",
+                        fontWeight: 700,
+                        fontSize: "0.76rem",
+                        px: 1.15,
+                        color: mapBase === "osm" ? "#fff" : HOME.navyDeep,
+                        bgcolor: mapBase === "osm" ? HOME.navyDeep : "#fff",
+                        borderColor: "rgba(11,31,58,0.16)",
+                        "&:hover": {
+                          bgcolor: mapBase === "osm" ? HOME.navyMid : "rgba(11,31,58,0.04)",
+                          borderColor: "rgba(11,31,58,0.16)",
+                        },
+                      }}
+                    >
+                      Map
+                    </Button>
+                    <Button
+                      type="button"
+                      startIcon={<SatelliteAltRoundedIcon sx={{ fontSize: 15 }} />}
+                      onClick={() => setMapBase("satellite")}
+                      sx={{
+                        flex: { xs: 1, sm: "initial" },
+                        textTransform: "none",
+                        fontWeight: 700,
+                        fontSize: "0.76rem",
+                        px: 1.15,
+                        color: mapBase === "satellite" ? "#fff" : HOME.navyDeep,
+                        bgcolor: mapBase === "satellite" ? HOME.navyDeep : "#fff",
+                        borderColor: "rgba(11,31,58,0.16)",
+                        "&:hover": {
+                          bgcolor: mapBase === "satellite" ? HOME.navyMid : "rgba(11,31,58,0.04)",
+                          borderColor: "rgba(11,31,58,0.16)",
+                        },
+                      }}
+                    >
+                      Satellite
+                    </Button>
+                  </ButtonGroup>
                 </Box>
 
                 <Box

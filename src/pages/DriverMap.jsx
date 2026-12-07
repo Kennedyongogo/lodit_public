@@ -81,6 +81,20 @@ export default function DriverMap() {
     if (location) setReady(true);
   }, [location]);
 
+  // Keep the page from scrolling behind the fixed full-screen map on phones.
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+    };
+  }, []);
+
   const heading = useTravelHeading(location);
   const [vehicleKind, setVehicleKind] = useState("van");
   const { offers, active, refresh } = useDriverJobs({ enabled: ready });
@@ -108,26 +122,41 @@ export default function DriverMap() {
   return (
     <Box
       sx={{
+        // Pin to the visible viewport so mobile browser chrome cannot push the
+        // map past the screen. Prefer svh (stable small viewport) when available.
+        position: "fixed",
+        inset: 0,
+        zIndex: 1200,
+        width: "100%",
+        maxWidth: "100vw",
         height: "100dvh",
+        maxHeight: "100dvh",
+        "@supports (height: 100svh)": {
+          height: "100svh",
+          maxHeight: "100svh",
+        },
         display: "grid",
-        gridTemplateRows: "auto 1fr",
+        gridTemplateRows: "auto minmax(0, 1fr)",
+        overflow: "hidden",
         bgcolor: HOME.cream,
         fontFamily: HOME.fontBody,
       }}
     >
       <Box
         sx={{
-          px: { xs: 1.5, md: 2.5 },
-          py: 1.25,
+          px: { xs: 1.25, md: 2.5 },
+          py: { xs: 1, md: 1.25 },
           borderBottom: `1px solid ${HOME.border}`,
           bgcolor: "rgba(255,255,255,0.96)",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 1.5,
+          gap: 1,
+          minWidth: 0,
+          maxWidth: "100%",
         }}
       >
-        <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+        <Stack direction="row" spacing={{ xs: 0.75, sm: 1.25 }} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
           <Tooltip title="Back to workspace">
             <IconButton
               onClick={() => navigate("/driver")}
@@ -150,8 +179,13 @@ export default function DriverMap() {
               <ArrowBackRoundedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Box component="img" src={BRAND_LOGO_SRC} alt="LODIT" sx={{ height: 34 }} />
-          <Box sx={{ minWidth: 0 }}>
+          <Box
+            component="img"
+            src={BRAND_LOGO_SRC}
+            alt="LODIT"
+            sx={{ height: { xs: 28, sm: 34 }, flexShrink: 0 }}
+          />
+          <Box sx={{ minWidth: 0, display: { xs: "none", sm: "block" } }}>
             <Typography
               sx={{
                 fontFamily: HOME.fontDisplay,
@@ -169,7 +203,7 @@ export default function DriverMap() {
           </Box>
         </Stack>
 
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={{ xs: 0.5, sm: 1 }} alignItems="center" sx={{ flexShrink: 0 }}>
           <DispatchBell />
           <Chip
             icon={<SensorsRoundedIcon sx={{ fontSize: "16px !important" }} />}
@@ -179,8 +213,30 @@ export default function DriverMap() {
               fontWeight: 700,
               bgcolor: online ? "rgba(46,125,50,0.12)" : "rgba(198,40,40,0.1)",
               color: online ? "#2e7d32" : "#c62828",
+              display: { xs: "none", sm: "inline-flex" },
             }}
           />
+          <Tooltip title="Follow me">
+            <span>
+              <IconButton
+                size="small"
+                onClick={() => setFollowMe(true)}
+                disabled={!location}
+                aria-label="Follow me"
+                sx={{
+                  display: { xs: "inline-flex", sm: "none" },
+                  color: HOME.navyDeep,
+                  border: `1px solid ${HOME.border}`,
+                  bgcolor: "#fff",
+                  borderRadius: 2,
+                  width: 36,
+                  height: 36,
+                }}
+              >
+                <MyLocationRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Button
             size="small"
             variant="outlined"
@@ -197,6 +253,24 @@ export default function DriverMap() {
           >
             Follow me
           </Button>
+          <Tooltip title="Logout">
+            <IconButton
+              size="small"
+              onClick={logout}
+              aria-label="Logout"
+              sx={{
+                display: { xs: "inline-flex", sm: "none" },
+                color: "#fff",
+                bgcolor: HOME.navyDeep,
+                borderRadius: 2,
+                width: 36,
+                height: 36,
+                "&:hover": { bgcolor: HOME.green },
+              }}
+            >
+              <LogoutRoundedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Button
             size="small"
             variant="contained"
@@ -206,6 +280,7 @@ export default function DriverMap() {
               textTransform: "none",
               fontWeight: 700,
               bgcolor: HOME.navyDeep,
+              display: { xs: "none", sm: "inline-flex" },
               "&:hover": { bgcolor: HOME.green },
             }}
           >
@@ -214,7 +289,7 @@ export default function DriverMap() {
         </Stack>
       </Box>
 
-      <Box sx={{ position: "relative", minHeight: 0 }}>
+      <Box sx={{ position: "relative", minHeight: 0, minWidth: 0, height: "100%", overflow: "hidden" }}>
         {!ready && !location ? (
           <Box sx={{ height: "100%", p: 2, boxSizing: "border-box" }}>
             <Skeleton
