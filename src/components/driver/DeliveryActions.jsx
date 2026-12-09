@@ -17,6 +17,7 @@ import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import { HOME } from "../Home/homeShared";
+import { sessionAuthHeaders } from "../../auth/sessionAuth";
 
 // Which actions a driver can take from each delivery status (mirrors policy.js DELIVERY_ACTIONS).
 const ACTIONS_BY_STATUS = {
@@ -38,7 +39,6 @@ export const DELIVERY_STATUS_LABEL = {
 };
 
 async function postDeliveryAction(deliveryId, action, fields = {}) {
-  const token = localStorage.getItem("token");
   // Always multipart: the API parses the optional photo with multer.
   const form = new FormData();
   Object.entries(fields).forEach(([key, value]) => {
@@ -47,10 +47,7 @@ async function postDeliveryAction(deliveryId, action, fields = {}) {
   });
   const res = await fetch(`/api/deliveries/${deliveryId}/${action}`, {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: sessionAuthHeaders({ json: false }),
     body: form,
   });
   const body = await res.json().catch(() => ({}));

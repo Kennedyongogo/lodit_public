@@ -20,6 +20,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import { HOME as BRAND_HOME } from "../Home/homeShared";
+import { sessionAuthHeaders } from "../../auth/sessionAuth";
 
 const HOME = {
   ...BRAND_HOME,
@@ -306,15 +307,11 @@ export default function LocationPickerMap({
 
         // 1) Try backend proxy first
         try {
-          const token = localStorage.getItem("token");
           const res = await fetch(
             `/api/map/search?q=${encodeURIComponent(trimmed)}`,
             {
               signal: controller.signal,
-              headers: {
-                Accept: "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
+              headers: sessionAuthHeaders({ json: false }),
             }
           );
           if (res.ok) {

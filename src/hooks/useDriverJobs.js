@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sessionAuthHeaders, hasSession } from "../auth/sessionAuth";
 import { getRealtimeSocket } from "./realtimeSocket";
-
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
 
 /**
  * Driver's pending job offers + accepted active jobs.
@@ -22,10 +15,10 @@ export default function useDriverJobs({ enabled = true, onNewOffer } = {}) {
   onNewOfferRef.current = onNewOffer;
 
   const refresh = useCallback(async () => {
-    if (!enabled || !localStorage.getItem("token")) return;
+    if (!enabled || !hasSession()) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/jobs/driver", { headers: authHeaders() });
+      const res = await fetch("/api/jobs/driver", { headers: sessionAuthHeaders({ json: false }) });
       if (!res.ok) return;
       const body = await res.json();
       setOffers(body.data?.offers || []);

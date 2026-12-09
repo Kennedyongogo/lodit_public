@@ -17,6 +17,7 @@ import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import SupportAgentRoundedIcon from "@mui/icons-material/SupportAgentRounded";
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import { sessionAuthHeaders } from "../../auth/sessionAuth";
 
 const NAVY = "#0B1F3A";
 const NAVY_DEEP = "#071426";
@@ -31,15 +32,6 @@ const STATUS_TEXT = {
   human_active: "Support agent is with you",
   resolved: "Chat resolved · Send a message to continue",
 };
-
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
 
 const GUEST_TOKEN_KEY = "lodit_guest_token";
 
@@ -58,7 +50,7 @@ function getGuestToken() {
 async function chatFetch(path, options = {}, guest = false) {
   const headers = guest
     ? { Accept: "application/json", "Content-Type": "application/json", "X-Guest-Token": getGuestToken() }
-    : authHeaders();
+    : sessionAuthHeaders();
   const res = await fetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.success === false) {

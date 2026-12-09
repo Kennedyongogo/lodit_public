@@ -28,25 +28,19 @@ import {
   ReceiptLongRounded,
   RequestQuoteRounded,
 } from "@mui/icons-material";
+import { sessionLogout } from "../../utils/sessionLogout";
 import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogoMark from "../common/BrandLogoMark";
 import DispatchBell from "../driver/DispatchBell";
 import { disconnectRealtime } from "../../hooks/realtimeSocket";
 import { BRAND as BRAND_SHARED } from "../../brand";
+import { getUser } from "../../auth/sessionAuth";
 
 const BRAND = {
   ...BRAND_SHARED,
   surface: "rgba(240, 246, 252, 0.96)",
   surfaceBorder: "rgba(12, 35, 64, 0.16)",
 };
-
-function readAuthUser() {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null");
-  } catch {
-    return null;
-  }
-}
 
 function initialsFromName(name = "") {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -63,16 +57,16 @@ export default function PrivateHeader() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState(null);
-  const [authUser, setAuthUser] = useState(() => readAuthUser());
+  const [authUser, setAuthUser] = useState(() => getUser());
 
   useEffect(() => {
-    setAuthUser(readAuthUser());
+    setAuthUser(getUser());
     setMobileOpen(false);
     setProfileAnchor(null);
   }, [location.pathname]);
 
   useEffect(() => {
-    const refreshUser = () => setAuthUser(readAuthUser());
+    const refreshUser = () => setAuthUser(getUser());
     window.addEventListener("lodit-auth-user", refreshUser);
     window.addEventListener("storage", refreshUser);
     return () => {
@@ -143,10 +137,9 @@ export default function PrivateHeader() {
     (Boolean(authUser?.driver_verified) ||
       authUser?.verification_status === "verified");
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     disconnectRealtime();
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    await sessionLogout();
     setAuthUser(null);
     setMobileOpen(false);
     setProfileAnchor(null);

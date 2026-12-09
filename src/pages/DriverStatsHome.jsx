@@ -30,6 +30,7 @@ import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import HourglassTopRoundedIcon from "@mui/icons-material/HourglassTopRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { HOME } from "../components/Home/homeShared";
+import { sessionAuthHeaders, getUser, updateStoredUser } from "../auth/sessionAuth";
 
 const COMPLIANCE_DISMISS_KEY = "lodit-driver-compliance-dismiss";
 
@@ -61,7 +62,7 @@ function writeDismissedCompliance(fingerprint) {
 
 function readStoredReadiness() {
   try {
-    const u = JSON.parse(localStorage.getItem("user") || "null");
+    const u = getUser();
     if (!u) return {};
     const status =
       u.verification_status ||
@@ -181,12 +182,8 @@ function PathStep({ n, label, active, done, icon }) {
 }
 
 async function apiFetch(path) {
-  const token = localStorage.getItem("token");
   const res = await fetch(path, {
-    headers: {
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: sessionAuthHeaders({ json: false }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.success === false) {
@@ -317,13 +314,7 @@ function ProgressRow({ label, pct, detail, color }) {
 
 export default function DriverStatsHome() {
   const navigate = useNavigate();
-  const user = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  })();
+  const user = getUser();
   const firstName = String(user?.full_name || "Driver").trim().split(/\s+/)[0] || "Driver";
 
   const [data, setData] = useState(null);
@@ -343,15 +334,14 @@ export default function DriverStatsHome() {
       const status = res.data?.readiness?.verification_status || res.data?.kpis?.verification_status;
       if (status) {
         try {
-          const raw = localStorage.getItem("user");
-          const prev = raw ? JSON.parse(raw) : null;
+          const prev = getUser();
           if (prev && (prev.verification_status !== status || prev.driver_verified !== (status === "verified"))) {
             const next = {
               ...prev,
               verification_status: status,
               driver_verified: status === "verified",
             };
-            localStorage.setItem("user", JSON.stringify(next));
+            updateStoredUser(next);
             window.dispatchEvent(new Event("lodit-auth-user"));
           }
           if (prev?.id) {

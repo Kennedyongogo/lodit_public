@@ -26,6 +26,7 @@ import {
   TO_PICKUP_COLOR,
   TRIP_COLOR,
 } from "../components/common/JobRoute";
+import { sessionAuthHeaders, getUser, hasSession } from "../auth/sessionAuth";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
@@ -144,15 +145,6 @@ function FitToMe({ me, enabled }) {
   }, [enabled, map, me]);
 
   return null;
-}
-
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 }
 
 function mediaHref(url) {
@@ -287,13 +279,7 @@ function TrackingCard({ item }) {
 
 export default function CustomerMap() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(() => getUser());
   const [drivers, setDrivers] = useState([]);
   const [meLocation, setMeLocation] = useState(null);
   const [geoError, setGeoError] = useState("");
@@ -306,7 +292,7 @@ export default function CustomerMap() {
     let cancelled = false;
     const loadTracking = async () => {
       try {
-        const res = await fetch("/api/jobs/customer/active", { headers: authHeaders() });
+        const res = await fetch("/api/jobs/customer/active", { headers: sessionAuthHeaders() });
         if (!res.ok) return;
         const body = await res.json().catch(() => ({}));
         if (!cancelled) setTracking(body.data || []);
@@ -323,7 +309,7 @@ export default function CustomerMap() {
   }, []);
 
   useEffect(() => {
-    if (!localStorage.getItem("token") || !user) {
+    if (!hasSession() || !user) {
       navigate("/login", { replace: true });
       return;
     }
@@ -335,7 +321,7 @@ export default function CustomerMap() {
   const pushLocation = useCallback(async (latitude, longitude) => {
     const res = await fetch("/api/map/me/location", {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: sessionAuthHeaders(),
       body: JSON.stringify({ latitude, longitude }),
     });
     const data = await res.json().catch(() => ({}));
@@ -346,7 +332,7 @@ export default function CustomerMap() {
   }, []);
 
   const loadPresence = useCallback(async () => {
-    const res = await fetch("/api/map/presence", { headers: authHeaders() });
+    const res = await fetch("/api/map/presence", { headers: sessionAuthHeaders() });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
       throw new Error(data.message || "Unable to load map presence");

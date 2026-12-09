@@ -20,6 +20,7 @@ import {
   writeCachedNotificationList,
   fetchNotificationBadge,
 } from "../hooks/notificationsApi";
+import { sessionAuthHeaders, hasSession } from "../auth/sessionAuth";
 
 const radarPulse = keyframes`
   0% { transform: scale(0.75); opacity: 0.7; }
@@ -41,15 +42,6 @@ const dotBlink = keyframes`
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.8); }
 `;
-
-function authHeaders(json = false) {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    ...(json ? { "Content-Type": "application/json" } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
 
 const money = (row) => `${row.currency || "KES"} ${Number(row.total_amount || 0).toLocaleString()}`;
 
@@ -314,7 +306,7 @@ export default function DriverJobs() {
   const { offers, active, refresh } = useDriverJobs();
 
   const loadNotifications = useCallback(async () => {
-    if (!localStorage.getItem("token")) return;
+    if (!hasSession()) return;
     try {
       const rows = await fetchNotificationList({ limit: 40 });
       setNotifications(rows);
@@ -326,7 +318,7 @@ export default function DriverJobs() {
   }, []);
 
   useEffect(() => {
-    if (!localStorage.getItem("token")) navigate("/login", { replace: true });
+    if (!hasSession()) navigate("/login", { replace: true });
   }, [navigate]);
 
   useEffect(() => {
@@ -357,7 +349,7 @@ export default function DriverJobs() {
     try {
       const res = await fetch(`/api/jobs/offers/${offerId}/${action}`, {
         method: "POST",
-        headers: authHeaders(true),
+        headers: sessionAuthHeaders(),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.success) {
@@ -379,7 +371,7 @@ export default function DriverJobs() {
     try {
       await fetch(`/api/notifications/${note.id}/read`, {
         method: "PATCH",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
       });
       setNotifications((rows) => {
         const next = rows.map((r) =>
@@ -398,7 +390,7 @@ export default function DriverJobs() {
     try {
       const res = await fetch("/api/notifications/read-all", {
         method: "PATCH",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.success) throw new Error(body.message || "Could not mark all read");

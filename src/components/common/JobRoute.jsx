@@ -12,6 +12,7 @@ import {
   Typography,
 } from "@mui/material";
 import TurnRightRoundedIcon from "@mui/icons-material/TurnRightRounded";
+import { sessionAuthHeaders } from "../../auth/sessionAuth";
 
 // Colours shared by driver and customer maps.
 export const TO_PICKUP_COLOR = "#1B5EA8"; // driver -> pickup (dashed)
@@ -65,7 +66,6 @@ export function useOfferRoutes(jobs, from) {
       return undefined;
     }
     let cancelled = false;
-    const token = localStorage.getItem("token");
     const query =
       from?.latitude != null && from?.longitude != null
         ? `?lat=${from.latitude}&lng=${from.longitude}`
@@ -76,10 +76,7 @@ export function useOfferRoutes(jobs, from) {
         jobKey.split(",").map(async (id) => {
           try {
             const res = await fetch(`/api/jobs/offers/${id}/route${query}`, {
-              headers: {
-                Accept: "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
+              headers: sessionAuthHeaders({ json: false }),
             });
             if (!res.ok) return [id, null];
             const body = await res.json();

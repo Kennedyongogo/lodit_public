@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import {
   Box,
   Button,
+  Chip,
   CircularProgress,
   FormControlLabel,
   Stack,
@@ -17,8 +18,11 @@ import RouteRoundedIcon from "@mui/icons-material/RouteRounded";
 import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import Inventory2RoundedIcon from "@mui/icons-material/Inventory2Rounded";
 import VerifiedUserRoundedIcon from "@mui/icons-material/VerifiedUserRounded";
+import SensorsRoundedIcon from "@mui/icons-material/SensorsRounded";
+import SensorsOffRoundedIcon from "@mui/icons-material/SensorsOffRounded";
 import { HOME as BRAND_HOME } from "../components/Home/homeShared";
 import LocationPickerMap from "../components/common/LocationPickerMap";
+import { sessionAuthHeaders, getUser, hasSession } from "../auth/sessionAuth";
 
 const HOME = {
   ...BRAND_HOME,
@@ -26,20 +30,17 @@ const HOME = {
   fontBody: '"Inter", system-ui, -apple-system, sans-serif',
 };
 
-function authHeaders(json = true) {
-  const token = localStorage.getItem("token");
-  const headers = { Authorization: `Bearer ${token}` };
-  if (json) headers["Content-Type"] = "application/json";
-  headers.Accept = "application/json";
-  return headers;
-}
-
-function readUser() {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null");
-  } catch {
-    return null;
-  }
+function formatLastSeen(iso) {
+  if (!iso) return "Last location saved";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "Last location saved";
+  const mins = Math.round(ms / 60000);
+  if (mins < 1) return "Last seen just now";
+  if (mins < 60) return `Last seen ${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `Last seen ${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `Last seen ${days}d ago`;
 }
 
 function isRodGoods(goodsOrName) {
@@ -55,13 +56,13 @@ function isRodGoods(goodsOrName) {
 
 function SectionLabel({ step, title }) {
   return (
-    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2.25 }}>
+    <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
       <Box
         sx={{
-          width: 34,
-          height: 34,
+          width: 26,
+          height: 26,
           flexShrink: 0,
-          borderRadius: "10px",
+          borderRadius: "8px",
           display: "grid",
           placeItems: "center",
           bgcolor: "rgba(241,90,34,0.1)",
@@ -73,9 +74,10 @@ function SectionLabel({ step, title }) {
           sx={{
             fontFamily: HOME.fontDisplay,
             fontWeight: 800,
-            fontSize: "0.78rem",
+            fontSize: "0.68rem",
             letterSpacing: "0.04em",
             color: HOME.gold,
+            lineHeight: 1,
           }}
         >
           {String(step).padStart(2, "0")}
@@ -86,10 +88,11 @@ function SectionLabel({ step, title }) {
         sx={{
           fontFamily: HOME.fontDisplay,
           fontWeight: 750,
-          fontSize: { xs: "1.3rem", md: "1.5rem" },
+          fontSize: { xs: "1.02rem", md: "1.12rem" },
           color: HOME.navyDeep,
           letterSpacing: "-0.02em",
           m: 0,
+          lineHeight: 1.2,
         }}
       >
         {title}
@@ -100,7 +103,7 @@ function SectionLabel({ step, title }) {
 
 export default function CustomerBook() {
   const navigate = useNavigate();
-  const user = useMemo(() => readUser(), []);
+  const user = useMemo(() => getUser(), []);
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState([]);
   const [previews, setPreviews] = useState([]);
@@ -134,7 +137,7 @@ export default function CustomerBook() {
   const cargoLabel = (form.item_name || form.cargo_description || "").trim().slice(0, 120);
 
   useEffect(() => {
-    if (!localStorage.getItem("token") || !user) {
+    if (!hasSession() || !user) {
       navigate("/login", { replace: true });
       return;
     }
@@ -162,7 +165,7 @@ export default function CustomerBook() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/goods", { headers: authHeaders(false) });
+        const res = await fetch("/api/goods", { headers: sessionAuthHeaders({ json: false }) });
         const data = await res.json().catch(() => ({}));
         if (!cancelled && res.ok && data.success) {
           setCatalog(data.data?.items || []);
@@ -201,10 +204,7 @@ export default function CustomerBook() {
     try {
       const res = await fetch("/api/transport-requests/estimate-preview", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-          Accept: "application/json",
-        },
+        headers: sessionAuthHeaders({ json: false }),
         body,
       });
       const data = await res.json().catch(() => ({}));
@@ -363,7 +363,7 @@ export default function CustomerBook() {
 
       const reqRes = await fetch("/api/transport-requests", {
         method: "POST",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify({
           pickup_address_text: form.pickup_address_text.trim(),
           pickup_latitude: Number(form.pickup_latitude),
@@ -386,7 +386,7 @@ export default function CustomerBook() {
 
       const cargoRes = await fetch(`/api/transport-requests/${requestId}/cargo-items`, {
         method: "POST",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify({
           item_name: cargoLabel,
           description: form.cargo_description.trim() || null,
@@ -407,17 +407,14 @@ export default function CustomerBook() {
         photos.forEach((file) => body.append("images", file));
         await fetch(`/api/transport-requests/cargo-items/${cargoItemId}/images`, {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-            Accept: "application/json",
-          },
+          headers: sessionAuthHeaders({ json: false }),
           body,
         });
       }
 
       const matchRes = await fetch(`/api/transport-requests/${requestId}/match`, {
         method: "POST",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify({ persist_quotes: true }),
       });
       const matchData = await matchRes.json().catch(() => ({}));
@@ -470,7 +467,7 @@ export default function CustomerBook() {
     try {
       const acceptRes = await fetch(`/api/quotes/${match.quote_id}/accept`, {
         method: "PATCH",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
       });
       const acceptData = await acceptRes.json().catch(() => ({}));
       if (!acceptRes.ok || !acceptData.success) {
@@ -479,7 +476,7 @@ export default function CustomerBook() {
 
       const bookRes = await fetch("/api/bookings", {
         method: "POST",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify({
           quote_id: match.quote_id,
           transporter_id: match.transporter_id,
@@ -900,15 +897,11 @@ export default function CustomerBook() {
         <Box
           sx={{
             width: "100%",
-            py: { xs: 3, md: 4 },
+            py: { xs: 1.75, md: 2.25 },
             borderBottom: `1px solid ${HOME.border}`,
           }}
         >
           <SectionLabel step={1} title="What are you moving?" />
-          <Typography sx={{ color: HOME.inkMuted, mb: 2.5, maxWidth: 560, lineHeight: 1.5 }}>
-            Describe what you are moving and enter its weight in kg. Picking a catalog type
-            is optional.
-          </Typography>
 
           <TextField
             label="Describe your cargo"
@@ -917,11 +910,23 @@ export default function CustomerBook() {
             onChange={(e) => setForm((f) => ({ ...f, cargo_description: e.target.value }))}
             multiline
             minRows={2}
-            maxRows={5}
+            maxRows={4}
+            size="small"
             inputProps={{ maxLength: 2000 }}
-            helperText="Tell the driver what to expect — quantity, size, fragile items, etc."
             fullWidth
-            sx={{ ...fieldSx, width: "100%", mb: 3 }}
+            sx={{
+              ...fieldSx,
+              width: "100%",
+              mb: cargoLabel ? 1.5 : 0,
+              "& .MuiInputBase-root": {
+                ...fieldSx["& .MuiInputBase-root"],
+                fontSize: "0.9rem",
+              },
+              "& .MuiInputLabel-root": {
+                ...fieldSx["& .MuiInputLabel-root"],
+                fontSize: "0.88rem",
+              },
+            }}
           />
 
           {cargoLabel ? (
@@ -930,10 +935,9 @@ export default function CustomerBook() {
                 width: "100%",
                 display: "grid",
                 gridTemplateColumns: "minmax(0, 1fr)",
-                gap: { xs: 2.5, md: 4 },
+                gap: { xs: 1.5, md: 2 },
                 alignItems: "end",
-                py: 2.5,
-                px: { xs: 0, md: 0 },
+                pt: 1.5,
                 borderTop: `1px solid ${HOME.border}`,
               }}
             >
@@ -986,59 +990,70 @@ export default function CustomerBook() {
                 ) : null}
               </Stack>
             </Box>
-          ) : (
-            <Typography sx={{ color: HOME.inkSoft, fontSize: "0.92rem" }}>
-              Describe your cargo to unlock weight and quoting.
-            </Typography>
-          )}
+          ) : null}
         </Box>
 
         {/* Photos */}
         <Box
           sx={{
             width: "100%",
-            py: { xs: 3, md: 4 },
+            py: { xs: 1.75, md: 2.25 },
             borderBottom: `1px solid ${HOME.border}`,
           }}
         >
           <SectionLabel step={2} title="Photos" />
-          <Typography sx={{ color: HOME.inkMuted, mb: 2, maxWidth: 520 }}>
-            Optional evidence for the driver. Vision may suggest a type — it never sets the
-            price.
-          </Typography>
 
           <Box
             component="label"
             sx={{
               display: "flex",
-              flexDirection: "column",
+              flexDirection: "row",
               alignItems: "center",
-              justifyContent: "center",
-              gap: 1,
+              justifyContent: "flex-start",
+              gap: 1.5,
               width: "100%",
-              minHeight: 140,
-              border: "1.5px dashed rgba(11,31,58,0.22)",
-              borderRadius: 2,
-              bgcolor: "rgba(255,255,255,0.55)",
+              minHeight: 72,
+              px: 1.75,
+              py: 1.25,
+              border: "1.5px dashed rgba(11,31,58,0.18)",
+              borderRadius: 2.5,
+              bgcolor: "#fff",
               cursor: "pointer",
-              transition: "border-color 0.2s ease, background 0.2s ease",
+              transition: "border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease",
+              boxShadow: "0 2px 10px rgba(11,31,58,0.03)",
               "&:hover": {
                 borderColor: HOME.gold,
-                bgcolor: "rgba(241,90,34,0.04)",
+                bgcolor: "rgba(241,90,34,0.03)",
+                boxShadow: "0 6px 16px rgba(241,90,34,0.08)",
               },
             }}
           >
-            {estimating ? (
-              <CircularProgress size={28} sx={{ color: HOME.gold }} />
-            ) : (
-              <PhotoCameraRoundedIcon sx={{ color: HOME.gold, fontSize: 32 }} />
-            )}
-            <Typography sx={{ fontWeight: 700, color: HOME.navyDeep }}>
-              {photos.length ? "Add more photos" : "Tap to add cargo photos"}
-            </Typography>
-            <Typography sx={{ fontSize: "0.8rem", color: HOME.inkSoft }}>
-              Up to 8 angles
-            </Typography>
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: 2,
+                flexShrink: 0,
+                display: "grid",
+                placeItems: "center",
+                bgcolor: "rgba(241,90,34,0.1)",
+                border: "1px solid rgba(241,90,34,0.22)",
+              }}
+            >
+              {estimating ? (
+                <CircularProgress size={18} sx={{ color: HOME.gold }} />
+              ) : (
+                <PhotoCameraRoundedIcon sx={{ color: HOME.gold, fontSize: 20 }} />
+              )}
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 700, fontSize: "0.9rem", color: HOME.navyDeep, lineHeight: 1.25 }}>
+                {photos.length ? "Add more photos" : "Tap to add cargo photos"}
+              </Typography>
+              <Typography sx={{ fontSize: "0.75rem", color: HOME.inkSoft, mt: 0.2 }}>
+                Up to 8 angles · optional
+              </Typography>
+            </Box>
             <input
               hidden
               type="file"
@@ -1053,7 +1068,7 @@ export default function CustomerBook() {
           </Box>
 
           {previews.length ? (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1, mt: 2 }}>
+            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1, mt: 1.5 }}>
               {previews.map((src, index) => (
                 <Box key={`${src}-${index}`} sx={{ position: "relative" }}>
                   <Box
@@ -1061,8 +1076,8 @@ export default function CustomerBook() {
                     src={src}
                     alt={`Cargo ${index + 1}`}
                     sx={{
-                      width: 88,
-                      height: 88,
+                      width: 72,
+                      height: 72,
                       objectFit: "cover",
                       borderRadius: 1.5,
                       display: "block",
@@ -1499,21 +1514,73 @@ export default function CustomerBook() {
                       )}
                     </Box>
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography
-                        sx={{
-                          fontFamily: HOME.fontDisplay,
-                          fontWeight: 800,
-                          fontSize: "1.15rem",
-                          letterSpacing: "-0.02em",
-                        }}
-                      >
-                        {m.make || m.vehicle_type?.name || "Vehicle"} {m.model || ""}
-                      </Typography>
-                      <Typography sx={{ color: HOME.inkMuted, fontSize: "0.88rem", mt: 0.25 }}>
+                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                        <Typography
+                          sx={{
+                            fontFamily: HOME.fontDisplay,
+                            fontWeight: 800,
+                            fontSize: "1.15rem",
+                            letterSpacing: "-0.02em",
+                          }}
+                        >
+                          {m.make || m.vehicle_type?.name || "Vehicle"} {m.model || ""}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          icon={
+                            m.is_online ? (
+                              <SensorsRoundedIcon sx={{ fontSize: "14px !important" }} />
+                            ) : (
+                              <SensorsOffRoundedIcon sx={{ fontSize: "14px !important" }} />
+                            )
+                          }
+                          label={m.is_online ? "Online" : "Offline"}
+                          sx={{
+                            height: 22,
+                            fontWeight: 800,
+                            fontSize: "0.7rem",
+                            bgcolor: m.is_online ? "rgba(22,163,74,0.12)" : "rgba(100,116,139,0.14)",
+                            color: m.is_online ? "#15803d" : "#475569",
+                            "& .MuiChip-icon": {
+                              color: m.is_online ? "#15803d" : "#475569",
+                            },
+                          }}
+                        />
+                        {m.distance_to_pickup_km != null ? (
+                          <Chip
+                            size="small"
+                            icon={<PlaceRoundedIcon sx={{ fontSize: "14px !important" }} />}
+                            label={
+                              m.is_online
+                                ? `${Number(m.distance_to_pickup_km).toFixed(1)} km away`
+                                : `Last known ${Number(m.distance_to_pickup_km).toFixed(1)} km away`
+                            }
+                            sx={{
+                              height: 22,
+                              fontWeight: 700,
+                              fontSize: "0.7rem",
+                              bgcolor: m.is_online ? "rgba(37,99,235,0.1)" : "rgba(11,31,58,0.06)",
+                              color: m.is_online ? "#1d4ed8" : HOME.inkMuted,
+                              "& .MuiChip-icon": {
+                                color: m.is_online ? "#1d4ed8" : HOME.inkMuted,
+                              },
+                            }}
+                          />
+                        ) : null}
+                      </Stack>
+                      <Typography sx={{ color: HOME.inkMuted, fontSize: "0.88rem", mt: 0.35 }}>
                         {m.registration_number} · payload {m.payload_kg ?? "—"} kg ·{" "}
                         {Number(m.rate_per_km).toFixed(2)} KES/km
                         {m.available_now ? " · Available now" : ""}
                       </Typography>
+                      {!m.is_online ? (
+                        <Typography sx={{ color: HOME.inkSoft, fontSize: "0.78rem", mt: 0.35 }}>
+                          {formatLastSeen(m.last_location_at || m.driver?.last_location_at)}
+                          {m.distance_to_pickup_km != null
+                            ? " · distance uses the driver's last GPS before going offline"
+                            : " · no recent GPS saved yet"}
+                        </Typography>
+                      ) : null}
                       {(() => {
                         const b = m.pricing_breakdown || {};
                         const baseTotal = Number(m.total_amount_with_fees ?? m.total_amount ?? 0);

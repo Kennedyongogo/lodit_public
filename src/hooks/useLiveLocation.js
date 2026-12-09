@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+import { sessionAuthHeaders } from "../auth/sessionAuth";
 
 function distanceMeters(a, b) {
   if (!a || !b) return Infinity;
@@ -43,7 +35,7 @@ export default function useLiveLocation({
   const pushLocation = useCallback(async (coords) => {
     const res = await fetch("/api/map/me/location", {
       method: "PATCH",
-      headers: authHeaders(),
+      headers: sessionAuthHeaders(),
       body: JSON.stringify({
         latitude: coords.latitude,
         longitude: coords.longitude,
@@ -61,6 +53,18 @@ export default function useLiveLocation({
       longitude: coords.longitude,
     };
     lastSentAtRef.current = Date.now();
+    try {
+      sessionStorage.setItem(
+        "lodit_last_gps",
+        JSON.stringify({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          at: Date.now(),
+        })
+      );
+    } catch {
+      /* ignore */
+    }
     setLastSyncedAt(new Date());
     setOnline(true);
     return data;

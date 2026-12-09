@@ -30,6 +30,8 @@ import {
   useOfferRoutes,
 } from "../components/common/JobRoute";
 import useDriverJobs from "../hooks/useDriverJobs";
+import { sessionLogout } from "../utils/sessionLogout";
+import { getUser, hasSession } from "../auth/sessionAuth";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
@@ -48,25 +50,19 @@ function FollowMe({ location, enabled }) {
 
 export default function DriverMap() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(() => getUser());
   const [followMe, setFollowMe] = useState(true);
   const [ready, setReady] = useState(false);
 
   const { location, error, lastSyncedAt, online } = useLiveLocation({
-    enabled: Boolean(user && localStorage.getItem("token")),
+    enabled: Boolean(user && hasSession()),
     minIntervalMs: 3000,
     minMoveMeters: 10,
     forceIntervalMs: 10000,
   });
 
   useEffect(() => {
-    if (!localStorage.getItem("token") || !user) {
+    if (!hasSession() || !user) {
       navigate("/login", { replace: true });
       return;
     }
@@ -112,9 +108,8 @@ export default function DriverMap() {
     };
   }, []);
 
-  const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const logout = async () => {
+    await sessionLogout();
     setUser(null);
     navigate("/login", { replace: true });
   };

@@ -39,6 +39,12 @@ import RadioButtonUncheckedRoundedIcon from "@mui/icons-material/RadioButtonUnch
 import Swal from "sweetalert2";
 import { HOME } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
+import {
+  sessionAuthHeaders,
+  getUser,
+  hasSession,
+  updateStoredUser,
+} from "../auth/sessionAuth";
 import { detectVehicleColorFromImage } from "../lib/detectVehicleColor";
 
 const DOCUMENT_TYPES = [
@@ -57,25 +63,12 @@ function documentTypeLabel(type) {
   return DOCUMENT_TYPES.find((t) => t.value === type)?.label || type || "Document";
 }
 
-function authHeaders(isForm = false) {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    ...(isForm ? {} : { "Content-Type": "application/json" }),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 const CATALOG_OTHER = "__other__";
 
 /** Session cache so setup paints from last bootstrap while network revalidates. */
 function setupBootstrapCacheKey() {
-  try {
-    const u = JSON.parse(localStorage.getItem("user") || "null");
-    return u?.id ? `lodit-setup-bootstrap:v1:${u.id}` : null;
-  } catch {
-    return null;
-  }
+  const u = getUser();
+  return u?.id ? `lodit-setup-bootstrap:v1:${u.id}` : null;
 }
 
 function readSetupBootstrapCache() {
@@ -1019,13 +1012,7 @@ export default function DriverSetup() {
     const n = Number.isFinite(fromQuery) && fromQuery > 0 ? fromQuery : fromState;
     return n >= 1 && n <= TOTAL_STEPS ? n : null;
   }, [location.state?.step, searchParams]);
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(() => getUser());
   const [step, setStep] = useState(1);
   const [maxReachedStep, setMaxReachedStep] = useState(1);
   /* Stay on boot until resume step/view is known — avoids photo-step flash then overview */
@@ -1044,23 +1031,15 @@ export default function DriverSetup() {
   const bootstrapLoaded = useRef(false);
   const [hasExistingProfile, setHasExistingProfile] = useState(false);
   const [setupComplete, setSetupComplete] = useState(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user") || "null");
-      return Boolean(u?.driver_verified || u?.driver_onboarding_complete);
-    } catch {
-      return false;
-    }
+    const u = getUser();
+    return Boolean(u?.driver_verified || u?.driver_onboarding_complete);
   });
   const [verificationStatus, setVerificationStatus] = useState(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user") || "null");
-      return (
-        u?.verification_status ||
-        (u?.driver_verified ? "verified" : "pending")
-      );
-    } catch {
-      return "pending";
-    }
+    const u = getUser();
+    return (
+      u?.verification_status ||
+      (u?.driver_verified ? "verified" : "pending")
+    );
   });
   const [vehicleTypes, setVehicleTypes] = useState([]);
   const [catalogTree, setCatalogTree] = useState(null);
@@ -1244,11 +1223,11 @@ export default function DriverSetup() {
   };
 
   useLiveLocation({
-    enabled: Boolean(user && localStorage.getItem("token")),
+    enabled: Boolean(user && hasSession()),
   });
 
   useEffect(() => {
-    if (!localStorage.getItem("token") || !user) {
+    if (!hasSession() || !user) {
       navigate("/login", { replace: true });
       return;
     }
@@ -1480,7 +1459,7 @@ export default function DriverSetup() {
           verification_status: status,
           driver_verified: status === "verified",
         };
-        localStorage.setItem("user", JSON.stringify(nextUser));
+        updateStoredUser(nextUser);
         window.dispatchEvent(new Event("lodit-auth-user"));
         return nextUser;
       });
@@ -1507,7 +1486,7 @@ export default function DriverSetup() {
 
       try {
         const bootRes = await fetch("/api/drivers/setup-bootstrap", {
-          headers: authHeaders(),
+          headers: sessionAuthHeaders(),
         });
         const bootData = await bootRes.json().catch(() => ({}));
         if (cancelled) return;
@@ -1547,7 +1526,7 @@ export default function DriverSetup() {
   useEffect(() => {
     if (!setupComplete) return undefined;
     if (verificationStatus === "verified") return undefined;
-    if (!localStorage.getItem("token")) return undefined;
+    if (!hasSession()) return undefined;
 
     let cancelled = false;
     let inFlight = false;
@@ -1564,7 +1543,7 @@ export default function DriverSetup() {
           verification_status: status,
           driver_verified: status === "verified",
         };
-        localStorage.setItem("user", JSON.stringify(nextUser));
+        updateStoredUser(nextUser);
         window.dispatchEvent(new Event("lodit-auth-user"));
         return nextUser;
       });
@@ -1587,7 +1566,7 @@ export default function DriverSetup() {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       inFlight = true;
       try {
-        const res = await fetch("/api/drivers/me/stats", { headers: authHeaders() });
+        const res = await fetch("/api/drivers/me/stats", { headers: sessionAuthHeaders() });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) return;
         const status =
@@ -1662,7 +1641,7 @@ export default function DriverSetup() {
     (async () => {
       setCatalogTreeLoading(true);
       try {
-        const tree = await fetchCatalogTree(selectedTypeCode, authHeaders());
+        const tree = await fetchCatalogTree(selectedTypeCode, sessionAuthHeaders());
         if (cancelled) return;
         setCatalogTree(tree);
         resolveMakeModel(tree);
@@ -1723,7 +1702,7 @@ export default function DriverSetup() {
         ...prev,
         profile_image_url: url || null,
       };
-      localStorage.setItem("user", JSON.stringify(nextUser));
+      updateStoredUser(nextUser);
       window.dispatchEvent(new Event("lodit-auth-user"));
       return nextUser;
     });
@@ -1758,7 +1737,7 @@ export default function DriverSetup() {
     try {
       const res = await fetch("/api/users/me/avatar", {
         method: "DELETE",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.message || "Could not remove photo");
@@ -1798,7 +1777,7 @@ export default function DriverSetup() {
         verification_status: "pending",
         driver_verified: false,
       };
-      localStorage.setItem("user", JSON.stringify(next));
+      updateStoredUser(next);
       window.dispatchEvent(new Event("lodit-auth-user"));
       return next;
     });
@@ -1884,7 +1863,7 @@ export default function DriverSetup() {
         hasExistingProfile ? "/api/drivers/me" : "/api/drivers/onboard",
         {
           method: hasExistingProfile ? "PATCH" : "POST",
-          headers: authHeaders(),
+          headers: sessionAuthHeaders(),
           body: JSON.stringify(
             hasExistingProfile
               ? payload
@@ -1905,7 +1884,7 @@ export default function DriverSetup() {
         form.append("avatar", profileImageFile);
         const avatarRes = await fetch("/api/users/me/avatar", {
           method: "POST",
-          headers: authHeaders(true),
+          headers: sessionAuthHeaders({ json: false }),
           body: form,
         });
         const avatarData = await avatarRes.json().catch(() => ({}));
@@ -1926,7 +1905,7 @@ export default function DriverSetup() {
         profile_image_url: nextAvatarUrl || null,
       };
       setUser(nextUser);
-      localStorage.setItem("user", JSON.stringify(nextUser));
+      updateStoredUser(nextUser);
       window.dispatchEvent(new Event("lodit-auth-user"));
       setHasExistingProfile(true);
       const needsReview = markLocalPendingReview(Boolean(data.review_required));
@@ -1983,7 +1962,7 @@ export default function DriverSetup() {
 
       const res = await fetch(vehicleId ? `/api/vehicles/${vehicleId}` : "/api/vehicles", {
         method: vehicleId ? "PATCH" : "POST",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -2049,7 +2028,7 @@ export default function DriverSetup() {
     try {
       const res = await fetch(`/api/vehicles/${vehicleId}/cost-profile`, {
         method: "PUT",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify({
           rate_per_km: toNullableNumber(cost.rate_per_km),
           fuel_consumption_km_per_liter: toNullableNumber(cost.fuel_consumption_km_per_liter),
@@ -2198,7 +2177,7 @@ export default function DriverSetup() {
     try {
       const res = await fetch(`/api/vehicles/${vehicleId}/image`, {
         method: "DELETE",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.message || "Could not delete image");
@@ -2262,7 +2241,7 @@ export default function DriverSetup() {
     try {
       const colorRes = await fetch(`/api/vehicles/${vehicleId}`, {
         method: "PATCH",
-        headers: authHeaders(),
+        headers: sessionAuthHeaders(),
         body: JSON.stringify({ color: colorName }),
       });
       const colorData = await colorRes.json();
@@ -2276,7 +2255,7 @@ export default function DriverSetup() {
         form.append("image", imageFile);
         const res = await fetch(`/api/vehicles/${vehicleId}/image`, {
           method: "POST",
-          headers: authHeaders(true),
+          headers: sessionAuthHeaders({ json: false }),
           body: form,
         });
         const data = await res.json();
@@ -2350,7 +2329,7 @@ export default function DriverSetup() {
 
       const res = await fetch(`/api/vehicles/${vehicleId}/documents`, {
         method: "POST",
-        headers: authHeaders(true),
+        headers: sessionAuthHeaders({ json: false }),
         body: form,
       });
       const data = await res.json();

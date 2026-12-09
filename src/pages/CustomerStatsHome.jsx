@@ -22,14 +22,11 @@ import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import RequestQuoteRoundedIcon from "@mui/icons-material/RequestQuoteRounded";
 import MapRoundedIcon from "@mui/icons-material/MapRounded";
 import { HOME } from "../components/Home/homeShared";
+import { sessionAuthHeaders, getUser } from "../auth/sessionAuth";
 
 async function apiFetch(path) {
-  const token = localStorage.getItem("token");
   const res = await fetch(path, {
-    headers: {
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: sessionAuthHeaders({ json: false }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.success === false) {
@@ -160,13 +157,7 @@ function ProgressRow({ label, pct, detail, color }) {
 
 export default function CustomerStatsHome() {
   const navigate = useNavigate();
-  const user = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  })();
+  const user = getUser();
   const firstName = String(user?.full_name || "Customer").trim().split(/\s+/)[0] || "Customer";
 
   const [data, setData] = useState(null);

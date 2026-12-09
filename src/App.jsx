@@ -12,6 +12,7 @@ import "./App.css";
 import React, { Suspense, lazy } from "react";
 import PublicHeader from "./components/Header/PublicHeader";
 import PrivateHeader from "./components/Header/PrivateHeader";
+import { getUser, hasSession } from "./auth/sessionAuth";
 
 function RouteSkeleton() {
   return (
@@ -72,18 +73,10 @@ function ScrollToTop() {
   return null;
 }
 
-function readAuthUser() {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null");
-  } catch {
-    return null;
-  }
-}
-
 function AppLayout() {
   const location = useLocation();
-  const authUser = readAuthUser();
-  const hasToken = Boolean(localStorage.getItem("token"));
+  const authUser = getUser();
+  const hasToken = hasSession();
   const isDriverSession =
     hasToken && (authUser?.role === "driver" || authUser?.role === "admin");
   const isCustomerSession =

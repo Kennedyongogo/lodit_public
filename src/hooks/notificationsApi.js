@@ -1,17 +1,7 @@
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+import { sessionAuthHeaders, getUser } from "../auth/sessionAuth";
 
 function userId() {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null")?.id || null;
-  } catch {
-    return null;
-  }
+  return getUser()?.id || null;
 }
 
 function badgeKey() {
@@ -95,7 +85,9 @@ let listInflight = null;
 export async function fetchNotificationBadge() {
   if (badgeInflight) return badgeInflight;
   badgeInflight = (async () => {
-    const res = await fetch("/api/notifications/badge", { headers: authHeaders() });
+    const res = await fetch("/api/notifications/badge", {
+      headers: sessionAuthHeaders({ json: false }),
+    });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body.success) {
       throw new Error(body.message || "Could not load notification badge");
@@ -118,7 +110,9 @@ export async function fetchNotificationList({ limit = 40 } = {}) {
   if (listInflight) return listInflight;
   listInflight = (async () => {
     const params = new URLSearchParams({ limit: String(limit) });
-    const res = await fetch(`/api/notifications?${params}`, { headers: authHeaders() });
+    const res = await fetch(`/api/notifications?${params}`, {
+      headers: sessionAuthHeaders({ json: false }),
+    });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body.success) {
       throw new Error(body.message || "Could not load notifications");

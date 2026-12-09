@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
+import { sessionAuthHeaders } from "../../auth/sessionAuth";
 
 const PALETTE = {
   body: "#0B1F3A",
@@ -36,12 +37,8 @@ export function vehicleKindFromVehicle(vehicle) {
 
 /** Loads the signed-in driver's primary vehicle and returns its silhouette kind. */
 export async function fetchPrimaryVehicleKind() {
-  const token = localStorage.getItem("token");
   const res = await fetch("/api/drivers/me", {
-    headers: {
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: sessionAuthHeaders({ json: false }),
   });
   if (!res.ok) return null;
   const data = await res.json().catch(() => ({}));

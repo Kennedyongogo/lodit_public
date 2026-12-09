@@ -32,6 +32,7 @@ import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
 import { HOME } from "../components/Home/homeShared";
 import { DELIVERY_STATUS_LABEL } from "../components/driver/DeliveryActions";
+import { sessionAuthHeaders } from "../auth/sessionAuth";
 
 const DISPUTE_KINDS = [
   { value: "damage", label: "Damaged goods" },
@@ -57,18 +58,11 @@ const STATUS_TONE = {
   cancelled: "#c62828",
 };
 
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {
     method,
     headers: {
-      Accept: "application/json",
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-      ...authHeaders(),
+      ...sessionAuthHeaders({ json: body !== undefined }),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });

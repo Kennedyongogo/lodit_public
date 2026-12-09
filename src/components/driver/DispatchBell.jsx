@@ -10,6 +10,7 @@ import {
   readCachedBadge,
   writeCachedBadge,
 } from "../../hooks/notificationsApi";
+import { hasSession } from "../../auth/sessionAuth";
 
 // ---- Ring: a short two-tone chime. Browsers only allow audio after a user tap,
 // so we unlock the audio context on the first pointer/key press.
@@ -83,7 +84,7 @@ export default function DispatchBell() {
   const [badge, setBadge] = useState(() => readCachedBadge());
 
   const refreshBadge = useCallback(async () => {
-    if (!localStorage.getItem("token")) return;
+    if (!hasSession()) return;
     try {
       const next = await fetchNotificationBadge();
       setBadge(next);
@@ -93,7 +94,7 @@ export default function DispatchBell() {
   }, []);
 
   useEffect(() => {
-    if (!localStorage.getItem("token")) return undefined;
+    if (!hasSession()) return undefined;
 
     void refreshBadge();
     const poll = window.setInterval(() => {

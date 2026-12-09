@@ -13,6 +13,7 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import MailOutlineRoundedIcon from "@mui/icons-material/MailOutlineRounded";
 import { BRAND } from "../brand";
 import { HOME } from "../components/Home/homeShared";
+import { getUser } from "../auth/sessionAuth";
 
 const SECTIONS = [
   {
@@ -78,18 +79,14 @@ export default function PrivacyPolicy() {
       navigate(-1);
       return;
     }
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "null");
-      if (user?.role === "customer") {
+    const user = getUser();
+    if (user?.role === "customer") {
         navigate("/customer/deliveries");
         return;
       }
-      if (user?.role === "driver") {
-        navigate("/driver");
-        return;
-      }
-    } catch {
-      // ignore storage parse error
+    if (user?.role === "driver") {
+      navigate("/driver");
+      return;
     }
     navigate("/");
   };

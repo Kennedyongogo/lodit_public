@@ -1,10 +1,11 @@
 import { io } from "socket.io-client";
+import { getToken } from "../auth/sessionAuth";
 
 let socket = null;
 
 /** Shared socket for the signed-in user. Recreated if the token changes (new login). */
 export function getRealtimeSocket() {
-  const token = localStorage.getItem("token");
+  const token = getToken();
   if (!token) return null;
 
   if (socket && socket.auth?.token !== token) {

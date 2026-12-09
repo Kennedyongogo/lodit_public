@@ -31,6 +31,12 @@ import LiveVehicleMarker, {
   vehicleKindFromVehicle,
   useTravelHeading,
 } from "../components/common/LiveVehicleMarker";
+import {
+  sessionAuthHeaders,
+  getUser,
+  hasSession,
+  updateStoredUser,
+} from "../auth/sessionAuth";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
@@ -93,15 +99,6 @@ function WorkspaceMapFixSize() {
     };
   }, [map]);
   return null;
-}
-
-function authHeaders() {
-  const token = localStorage.getItem("token");
-  return {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 }
 
 function SetupStep({ index, done, active, title, detail, icon, onClick }) {
@@ -254,13 +251,7 @@ function SetupStep({ index, done, active, title, detail, icon, onClick }) {
 
 export default function DriverHome() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(() => getUser());
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
   const [hasPhoto, setHasPhoto] = useState(Boolean(user?.profile_image_url));
@@ -283,7 +274,7 @@ export default function DriverHome() {
   const [vehicleKind, setVehicleKind] = useState("van");
 
   const { location, error: geoError, lastSyncedAt, online } = useLiveLocation({
-    enabled: Boolean(user && localStorage.getItem("token")),
+    enabled: Boolean(user && hasSession()),
     minIntervalMs: 3000,
     minMoveMeters: 10,
     forceIntervalMs: 10000,
@@ -291,12 +282,12 @@ export default function DriverHome() {
   const heading = useTravelHeading(location);
 
   const { active: activeJobs } = useDriverJobs({
-    enabled: Boolean(user && localStorage.getItem("token")),
+    enabled: Boolean(user && hasSession()),
   });
   const activeRoutes = useOfferRoutes(activeJobs, location);
 
   const loadSetup = useCallback(async () => {
-    const res = await fetch("/api/drivers/me", { headers: authHeaders() });
+    const res = await fetch("/api/drivers/me", { headers: sessionAuthHeaders() });
     const data = await res.json().catch(() => ({}));
 
     if (res.status === 404 || data.code === "DRIVER_ONBOARDING_REQUIRED") {
@@ -368,21 +359,16 @@ export default function DriverHome() {
         verification_status: nextStatus,
         driver_verified: nextVerified,
       };
-      localStorage.setItem("user", JSON.stringify(nextUser));
+      updateStoredUser(nextUser);
       window.dispatchEvent(new Event("lodit-auth-user"));
       return nextUser;
     });
   }, []);
 
   useEffect(() => {
-    let stored = null;
-    try {
-      stored = JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      stored = null;
-    }
+    const stored = getUser();
 
-    if (!localStorage.getItem("token") || !stored) {
+    if (!hasSession() || !stored) {
       navigate("/login", { replace: true });
       return undefined;
     }

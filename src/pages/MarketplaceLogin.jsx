@@ -34,6 +34,7 @@ import {
 } from "@mui/icons-material";
 import Swal from "sweetalert2";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
+import { saveSession } from "../auth/sessionAuth";
 
 const LOGIN_CIRCLE_LEFT = "/images/services/real/marketplace-booking.jpg";
 const LOGIN_CIRCLE_RIGHT = "/images/services/real/delivery-management.jpg";
@@ -262,8 +263,9 @@ export default function MarketplaceLogin() {
 
       const token = data.token;
       const user = data.user;
-      localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(user));
+      // Role-scoped session: signing in as a driver does not wipe a customer
+      // session in the same browser (and vice versa). Admin portal is separate.
+      saveSession(user, token);
 
       loditSwal.fire({
         icon: "success",
