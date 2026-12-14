@@ -112,15 +112,23 @@ function DeliveryDialog({ open, mode, deliveryId, onClose, onDone }) {
     }
     setBusy(true);
     try {
-      await postDeliveryAction(
+      const result = await postDeliveryAction(
         deliveryId,
         isFail ? "fail" : "deliver",
         isFail
           ? { reason: reason.trim() }
           : { otp: otp.trim(), recipient_name: recipientName.trim(), photo }
       );
+      if (!isFail && result?.payout?.status === "failed") {
+        setError(
+          result.payout.error ||
+            "Delivery saved, but payout failed. Check Earnings / bank details."
+        );
+        onDone?.(result);
+        return;
+      }
       reset();
-      onDone?.();
+      onDone?.(result);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -390,12 +398,22 @@ export default function DeliveryActions({ job, onChanged }) {
   const status = job.delivery_status || "assigned";
   const quick = ACTIONS_BY_STATUS[status] || [];
   const canFail = FAILABLE.includes(status);
+  const paymentPaid = job.payment_status === "paid";
+  const awaitingPayment = status === "assigned" && job.payment_status === "unpaid";
 
   const run = async (action) => {
     setError("");
     setBusyAction(action);
     try {
-      await postDeliveryAction(job.delivery_id, action);
+      const result = await postDeliveryAction(job.delivery_id, action);
+      if (action === "deliver" && result?.payout?.status === "failed") {
+        setError(
+          result.payout.error ||
+            "Delivery saved, but payout failed. Check Earnings / bank details."
+        );
+      } else if (action === "deliver" && result?.payout?.status === "paid") {
+        setError("");
+      }
       onChanged?.();
     } catch (err) {
       setError(err.message);
@@ -416,25 +434,51 @@ export default function DeliveryActions({ job, onChanged }) {
     <Box>
       <Typography sx={{ fontSize: "0.74rem", color: HOME.inkMuted, mb: 0.75 }}>
         Status: {DELIVERY_STATUS_LABEL[status] || status}
+        {paymentPaid ? " · Paid" : status === "assigned" ? " · Awaiting payment" : ""}
       </Typography>
+      {awaitingPayment ? (
+        <Alert severity="info" sx={{ mb: 1, py: 0, fontSize: "0.8rem" }}>
+          Customer payment required before pickup. You’ll be notified when it’s paid.
+        </Alert>
+      ) : null}
       {error ? (
         <Alert severity="warning" sx={{ mb: 1, py: 0, fontSize: "0.8rem" }}>
           {error}
         </Alert>
       ) : null}
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-        {quick.map((item) => (
+      <Stack
+        direction="row"
+        spacing={{ xs: 0.75, md: 1 }}
+        useFlexGap
+        sx={{
+          flexWrap: { xs: "wrap", md: "nowrap" },
+          alignItems: "stretch",
+        }}
+      >
+        {quick.map((item) => {
+          const blockPickup = item.action === "pickup" && awaitingPayment;
+          return (
           <Button
             key={item.action}
             size="small"
             variant="contained"
-            disabled={Boolean(busyAction)}
+            disabled={Boolean(busyAction) || blockPickup}
             onClick={() => (item.opensDialog ? setDialog(item.action) : run(item.action))}
-            sx={{ textTransform: "none", fontWeight: 800, bgcolor: HOME.navyDeep, "&:hover": { bgcolor: HOME.green } }}
+            sx={{
+              textTransform: "none",
+              fontWeight: 800,
+              bgcolor: HOME.navyDeep,
+              flex: { xs: "1 1 auto", md: "1 1 0" },
+              minWidth: 0,
+              px: { xs: 1.25, md: 1 },
+              whiteSpace: "nowrap",
+              "&:hover": { bgcolor: HOME.green },
+            }}
           >
             {busyAction === item.action ? "Saving…" : item.label}
           </Button>
-        ))}
+          );
+        })}
         {canFail ? (
           <Button
             size="small"
@@ -442,7 +486,14 @@ export default function DeliveryActions({ job, onChanged }) {
             color="error"
             disabled={Boolean(busyAction)}
             onClick={() => setDialog("fail")}
-            sx={{ textTransform: "none", fontWeight: 700 }}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              flex: { xs: "1 1 auto", md: "1 1 0" },
+              minWidth: 0,
+              px: { xs: 1.25, md: 1 },
+              whiteSpace: "nowrap",
+            }}
           >
             Could not deliver
           </Button>

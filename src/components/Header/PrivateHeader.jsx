@@ -17,6 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  AccountBalanceWalletRounded,
   BuildRounded,
   CheckRounded,
   Close,
@@ -117,6 +118,11 @@ export default function PrivateHeader() {
           label: "Workspace",
           icon: <DashboardRounded />,
           route: "/driver",
+        },
+        {
+          label: "Earnings",
+          icon: <AccountBalanceWalletRounded />,
+          route: "/driver/earnings",
         },
         {
           label: "Driver setup",

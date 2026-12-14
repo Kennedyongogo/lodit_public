@@ -28,6 +28,7 @@ import BadgeRoundedIcon from "@mui/icons-material/BadgeRounded";
 import BusinessCenterRoundedIcon from "@mui/icons-material/BusinessCenterRounded";
 import DirectionsCarFilledRoundedIcon from "@mui/icons-material/DirectionsCarFilledRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
+import AccountBalanceRoundedIcon from "@mui/icons-material/AccountBalanceRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
@@ -514,35 +515,38 @@ function CatalogSelect({
   );
 }
 
-const formSidePad = { xs: 0.5, sm: 1, md: 1.25 };
+/* Edge-to-edge on phones; keep side pad from md up (large layout unchanged). */
+const formSidePad = { xs: 0, sm: 0, md: 1.25 };
 
 const formGridSx = {
   width: "100%",
   maxWidth: "100%",
   boxSizing: "border-box",
   px: formSidePad,
-  pt: { xs: 1.5, sm: 1.75, md: 2 },
-  pb: { xs: 0.75, md: 1 },
+  pt: { xs: 1.25, sm: 1.35, md: 2 },
+  pb: { xs: 1.25, md: 1 },
   overflow: "visible",
   display: "grid",
+  /* Small: one full-width field per row. Large: unchanged 2-col. */
   gridTemplateColumns: {
-    xs: "repeat(2, minmax(0, 1fr))",
-    sm: "repeat(2, minmax(0, 1fr))",
+    xs: "1fr",
+    sm: "1fr",
+    md: "repeat(2, minmax(0, 1fr))",
   },
-  columnGap: { xs: 1, sm: 1.25, md: 1.5 },
+  columnGap: { xs: 0, sm: 0, md: 1.5 },
   /* Fixed minimum gap + even vertical distribution when card has spare height */
-  rowGap: { xs: 1.25, sm: 1.4, md: 1.5 },
+  rowGap: { xs: 1.35, sm: 1.4, md: 1.5 },
   alignContent: { xs: "start", md: "space-evenly" },
   alignSelf: "stretch",
-  height: { md: "100%" },
-  maxHeight: "100%",
+  height: { xs: "auto", md: "100%" },
+  maxHeight: { xs: "none", md: "100%" },
 };
 
 const formGrid3Sx = {
   ...formGridSx,
   gridTemplateColumns: {
-    xs: "repeat(2, minmax(0, 1fr))",
-    sm: "repeat(2, minmax(0, 1fr))",
+    xs: "1fr",
+    sm: "1fr",
     md: "repeat(3, minmax(0, 1fr))",
   },
 };
@@ -550,11 +554,11 @@ const formGrid3Sx = {
 /** Vehicle grid — same sizing/distribution as create & edit cost forms. */
 const vehicleFormGridSx = {
   ...formGrid3Sx,
-  pt: { xs: 1.35, sm: 1.5, md: 1.75 },
-  pb: { xs: 0.75, md: 1 },
-  px: { xs: 0.5, sm: 1, md: 1.25 },
-  rowGap: { xs: 1.15, sm: 1.3, md: 1.4 },
-  columnGap: { xs: 0.9, sm: 1.15, md: 1.35 },
+  pt: { xs: 1.25, sm: 1.35, md: 1.75 },
+  pb: { xs: 1.25, md: 1 },
+  px: formSidePad,
+  rowGap: { xs: 1.35, sm: 1.4, md: 1.4 },
+  columnGap: { xs: 0, sm: 0, md: 1.35 },
 };
 
 /** Common Kenya fleet exterior colors for quick pick on the photo step. */
@@ -573,7 +577,7 @@ const VEHICLE_COLORS = [
   { name: "Cream", hex: "#F5E6C8", border: "rgba(11,31,58,0.16)" },
 ];
 
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 8;
 
 const STEP_META = [
   { n: 1, label: "Photo", Icon: AccountCircleRoundedIcon },
@@ -583,6 +587,7 @@ const STEP_META = [
   { n: 5, label: "Costs", Icon: PaymentsRoundedIcon },
   { n: 6, label: "Colour", Icon: ImageRoundedIcon },
   { n: 7, label: "Docs", Icon: DescriptionRoundedIcon },
+  { n: 8, label: "Payout", Icon: AccountBalanceRoundedIcon },
 ];
 
 const HELP_UI = {
@@ -784,6 +789,36 @@ const STEP_HELP = {
       optional: [
         { label: "Nambari ya hati", detail: "Nambari ya polisi au cheti" },
         { label: "Tarehe ya mwisho", detail: "Ikiwa hati ina muda wa kuisha" },
+      ],
+    },
+  },
+  8: {
+    en: {
+      title: "Payout bank details",
+      required: [
+        { label: "Account type", detail: "Individual driver or registered business" },
+        { label: "Legal / business name", detail: "Your full legal name, or company name" },
+        { label: "Account holder name", detail: "Name as registered with the bank" },
+        { label: "Bank", detail: "Kenyan bank for Paystack payouts" },
+        { label: "Account number", detail: "Bank account number (not M-Pesa alone)" },
+      ],
+      optional: [
+        { label: "Account email", detail: "Contact email for payout notices" },
+        { label: "Phone", detail: "Phone linked to this payout account" },
+      ],
+    },
+    sw: {
+      title: "Maelezo ya malipo ya benki",
+      required: [
+        { label: "Aina ya akaunti", detail: "Dereva binafsi au biashara iliyosajiliwa" },
+        { label: "Jina rasmi / la biashara", detail: "Jina lako kamili, au jina la kampuni" },
+        { label: "Jina la mmiliki wa akaunti", detail: "Jina kama lilivyo kwenye benki" },
+        { label: "Benki", detail: "Benki ya Kenya kwa malipo ya Paystack" },
+        { label: "Nambari ya akaunti", detail: "Nambari ya akaunti ya benki (si M-Pesa pekee)" },
+      ],
+      optional: [
+        { label: "Barua pepe", detail: "Barua pepe ya arifa za malipo" },
+        { label: "Simu", detail: "Simu inayohusishwa na akaunti hii" },
       ],
     },
   },
@@ -1104,6 +1139,20 @@ export default function DriverSetup() {
     offloading_fee: "",
   });
 
+  const [paymentBanks, setPaymentBanks] = useState([]);
+  const [paymentAccount, setPaymentAccount] = useState({
+    account_type: "individual",
+    business_name: "",
+    account_name: "",
+    bank_code: "",
+    account_number: "",
+    account_email: "",
+    account_phone: "",
+    verification_status: "",
+    account_number_masked: "",
+  });
+  const [hasPaymentAccount, setHasPaymentAccount] = useState(false);
+
   const selectedTypeCode = useMemo(
     () => vehicleTypes.find((t) => t.id === vehicle.vehicle_type_id)?.code || "",
     [vehicleTypes, vehicle.vehicle_type_id]
@@ -1239,10 +1288,43 @@ export default function DriverSetup() {
   useEffect(() => {
     let cancelled = false;
 
-    const hydrateFromBootData = (bootData) => {
+    const applyPaymentAccount = (payData) => {
+      const banks = payData?.banks || [];
+      if (banks.length) setPaymentBanks(banks);
+      const account = payData?.account || null;
+      if (!account) {
+        setHasPaymentAccount(false);
+        setPaymentAccount((prev) => ({
+          ...prev,
+          business_name: prev.business_name || getUser()?.full_name || "",
+          account_name: prev.account_name || getUser()?.full_name || "",
+          account_email: prev.account_email || getUser()?.email || "",
+          account_phone: prev.account_phone || getUser()?.phone || "",
+        }));
+        return false;
+      }
+      setHasPaymentAccount(true);
+      setPaymentAccount({
+        account_type: account.account_type || "individual",
+        business_name: account.business_name || "",
+        account_name: account.account_name || "",
+        bank_code: account.bank_code || "",
+        account_number: account.account_number || "",
+        account_email: account.account_email || "",
+        account_phone: account.account_phone || "",
+        verification_status: account.verification_status || "",
+        account_number_masked: account.account_number_masked || "",
+      });
+      return true;
+    };
+
+    const hydrateFromBootData = (bootData, payData = null) => {
       const types = bootData.data?.vehicle_types || [];
       setVehicleTypes(types);
       bootstrapLoaded.current = true;
+      const paymentReady = payData
+        ? applyPaymentAccount(payData)
+        : Boolean(bootData.data?.setup?.has_payment_account);
 
       if (bootData.data?.onboarding_required || !bootData.data?.driver) {
         // Do not auto-pick a type — driver chooses from DB types first.
@@ -1391,11 +1473,13 @@ export default function DriverSetup() {
           existingVehicle &&
           existingCost?.rate_per_km != null &&
           existingImage &&
-          existingDocs.length > 0
+          existingDocs.length > 0 &&
+          paymentReady
       );
       const status = existingProfile?.verification_status || "pending";
       setSetupComplete(complete);
       setVerificationStatus(status);
+      setHasPaymentAccount(paymentReady);
 
       let resumeStep = 1;
       if (requestedSetupStep) {
@@ -1422,6 +1506,9 @@ export default function DriverSetup() {
       } else if (!existingDocs.length) {
         resumeStep = 7;
         setView("wizard");
+      } else if (!paymentReady) {
+        resumeStep = 8;
+        setView("wizard");
       } else {
         setView("summary");
         resumeStep = TOTAL_STEPS;
@@ -1431,21 +1518,23 @@ export default function DriverSetup() {
         ? TOTAL_STEPS
         : Math.max(
             resumeStep,
-            existingDocs.length
-              ? 7
-              : existingImage
-                ? 6
-                : existingCost
-                  ? 5
-                  : existingVehicle
-                    ? 4
-                    : hasBusinessDetails
+            paymentReady
+              ? 8
+              : existingDocs.length
+                ? 7
+                : existingImage
+                  ? 6
+                  : existingCost
+                    ? 5
+                    : existingVehicle
                       ? 4
-                      : existingProfile?.license_number
-                        ? 3
-                        : existingAvatar
-                          ? 2
-                          : 1
+                      : hasBusinessDetails
+                        ? 4
+                        : existingProfile?.license_number
+                          ? 3
+                          : existingAvatar
+                            ? 2
+                            : 1
           );
       setMaxReachedStep(reached);
 
@@ -1485,10 +1574,16 @@ export default function DriverSetup() {
       }
 
       try {
-        const bootRes = await fetch("/api/drivers/setup-bootstrap", {
-          headers: sessionAuthHeaders(),
-        });
+        const [bootRes, payRes] = await Promise.all([
+          fetch("/api/drivers/setup-bootstrap", {
+            headers: sessionAuthHeaders(),
+          }),
+          fetch("/api/drivers/me/payment-account", {
+            headers: sessionAuthHeaders(),
+          }),
+        ]);
         const bootData = await bootRes.json().catch(() => ({}));
+        const payJson = await payRes.json().catch(() => ({}));
         if (cancelled) return;
 
         if (!bootRes.ok || !bootData.success) {
@@ -1498,8 +1593,9 @@ export default function DriverSetup() {
           return;
         }
 
+        const payData = payRes.ok && payJson.success ? payJson.data : null;
         writeSetupBootstrapCache(bootData);
-        hydrateFromBootData(bootData);
+        hydrateFromBootData(bootData, payData);
       } catch {
         /* On failure still enter wizard so the driver is not stuck on boot */
         if (!cancelled && !bootstrapLoaded.current) {
@@ -1678,7 +1774,8 @@ export default function DriverSetup() {
     if (step === 4) return "Your vehicle";
     if (step === 5) return "Cost calculation";
     if (step === 6) return "Vehicle photo & color";
-    return "Vehicle documents";
+    if (step === 7) return "Vehicle documents";
+    return "Payout bank details";
   }, [step]);
 
   const helpUi = HELP_UI[helpLang] || HELP_UI.en;
@@ -2374,22 +2471,92 @@ export default function DriverSetup() {
       return;
     }
 
-    const firstCompletion = !setupComplete;
-    setSetupComplete(true);
-    setVerificationStatus((prev) => prev || "pending");
-    setView("summary");
     clearSetupBootstrapCache();
-
+    setStep(8);
     await Swal.fire({
       icon: "success",
-      title: firstCompletion ? "Setup complete" : "Documents saved",
-      text: firstCompletion
-        ? "Review your details below. An admin will verify your account next."
-        : "Your vehicle documents are up to date.",
+      title: "Documents saved",
+      text: "Next, add the bank account where LODIT will send your earnings.",
       confirmButtonColor: HOME.gold,
-      timer: 1600,
+      timer: 1500,
       showConfirmButton: false,
     });
+  };
+
+  const savePaymentAccount = async () => {
+    const businessName = String(paymentAccount.business_name || "").trim();
+    const accountName = String(paymentAccount.account_name || "").trim();
+    const bankCode = String(paymentAccount.bank_code || "").trim();
+    const accountNumber = String(paymentAccount.account_number || "").replace(/[\s-]/g, "");
+
+    if (!businessName || !accountName || !bankCode || !/^\d{5,20}$/.test(accountNumber)) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Payout details incomplete",
+        text: "Enter your legal/business name, account holder name, bank, and a valid account number.",
+        confirmButtonColor: HOME.gold,
+      });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await fetch("/api/drivers/me/payment-account", {
+        method: "PUT",
+        headers: sessionAuthHeaders(),
+        body: JSON.stringify({
+          account_type: paymentAccount.account_type || "individual",
+          business_name: businessName,
+          account_name: accountName,
+          bank_code: bankCode,
+          account_number: accountNumber,
+          account_email: String(paymentAccount.account_email || "").trim() || null,
+          account_phone: String(paymentAccount.account_phone || "").trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Could not save payout details");
+      }
+
+      const saved = data.data?.account;
+      setHasPaymentAccount(true);
+      if (saved) {
+        setPaymentAccount((prev) => ({
+          ...prev,
+          ...saved,
+          account_number: saved.account_number || prev.account_number,
+          account_number_masked: saved.account_number_masked || prev.account_number_masked,
+          verification_status: saved.verification_status || "pending",
+        }));
+      }
+
+      const firstCompletion = !setupComplete;
+      setSetupComplete(true);
+      setVerificationStatus((prev) => prev || "pending");
+      setView("summary");
+      clearSetupBootstrapCache();
+
+      await Swal.fire({
+        icon: "success",
+        title: firstCompletion ? "Setup complete" : "Payout details saved",
+        text: firstCompletion
+          ? "Review your details below. An admin will verify your account next."
+          : "Your bank payout details are up to date.",
+        confirmButtonColor: HOME.gold,
+        timer: 1600,
+        showConfirmButton: false,
+      });
+    } catch (err) {
+      await Swal.fire({
+        icon: "error",
+        title: "Could not save payout details",
+        text: err.message,
+        confirmButtonColor: HOME.gold,
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const primaryAction =
@@ -2405,15 +2572,19 @@ export default function DriverSetup() {
               ? saveCost
               : step === 6
                 ? saveImage
-                : finishDocuments;
+                : step === 7
+                  ? finishDocuments
+                  : savePaymentAccount;
   const primaryLabel =
-    step === 7
+    step === 8
       ? "Finish setup"
-      : step === 6
-        ? "Save photo & continue"
-        : step === 1 || step === 2
-          ? "Continue"
-          : "Save & continue";
+      : step === 7
+        ? "Save & continue"
+        : step === 6
+          ? "Save photo & continue"
+          : step === 1 || step === 2
+            ? "Continue"
+            : "Save & continue";
 
   const vehicleTypeName =
     vehicleTypes.find((t) => t.id === vehicle.vehicle_type_id)?.name || "—";
@@ -2433,6 +2604,28 @@ export default function DriverSetup() {
     analyzeVehicleColor(src, { autoApply: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, imagePreview, vehicleImageUrl]);
+
+  useEffect(() => {
+    if (step !== 8) return;
+    if (paymentBanks.length) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/drivers/payment-banks", {
+          headers: sessionAuthHeaders(),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && data.success) {
+          setPaymentBanks(data.data?.banks || []);
+        }
+      } catch {
+        /* ignore — bank list optional until save */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [step, paymentBanks.length]);
 
   const goToStep = (n) => {
     const next = Math.min(TOTAL_STEPS, Math.max(1, Number(n) || 1));
@@ -2653,7 +2846,9 @@ export default function DriverSetup() {
           minHeight: 0,
           minWidth: 0,
           boxSizing: "border-box",
-          px: isSummary ? { xs: 1.5, sm: 2, md: 2.5 } : { xs: 1.15, sm: 1.5, md: 1.75, lg: 2 },
+          px: isSummary
+            ? { xs: 1.5, sm: 2, md: 2.5 }
+            : { xs: 0.75, sm: 1, md: 1.75, lg: 2 },
           pt: isSummary ? { xs: 1, sm: 1.15, md: 1.25 } : { xs: 0.75, sm: 0.85, md: 1 },
           pb: isSummary ? { xs: 1.5, sm: 2, md: 2.5 } : { xs: 1.15, sm: 1.5, md: 1.75, lg: 2 },
           borderRadius: isSummary ? { xs: 0, sm: 4 } : { xs: 2.5, sm: 3.5 },
@@ -2827,15 +3022,18 @@ export default function DriverSetup() {
             display: "flex",
             alignItems: "stretch",
             justifyContent: "center",
-            /* No vertical scroll — densified fields must fit inside the card */
-            overflow: isSummary ? "visible" : "hidden",
+            /* Small: scroll stacked edge-to-edge fields. Large: keep fitted layout. */
+            overflowX: "hidden",
+            overflowY: isSummary ? "visible" : { xs: "auto", md: "hidden" },
+            WebkitOverflowScrolling: "touch",
+            overscrollBehavior: "contain",
             py: isSummary ? 0 : { xs: 0.5, md: 0.75 },
-            px: 0.25,
+            px: isSummary ? 0.25 : { xs: 0, md: 0.25 },
             "& > *": {
               width: "100%",
               maxWidth: "100%",
               minHeight: 0,
-              ...(isSummary ? null : { height: "100%" }),
+              ...(isSummary ? null : { height: { xs: "auto", md: "100%" } }),
             },
           }}
         >
@@ -3186,6 +3384,43 @@ export default function DriverSetup() {
                 ) : (
                   <SummaryItem label="Documents" value="None uploaded" />
                 )}
+              </SummarySection>
+
+              <SummarySection
+                title="Payout bank details"
+                statusLabel={
+                  hasPaymentAccount
+                    ? `Step 8 · ${paymentAccount.verification_status || "pending"}`
+                    : "Step 8 pending"
+                }
+                onEdit={() => openStep(8)}
+              >
+                <SummaryItem
+                  label="Account type"
+                  value={
+                    paymentAccount.account_type === "business" ? "Business" : "Individual"
+                  }
+                />
+                <SummaryItem label="Legal / business name" value={paymentAccount.business_name} />
+                <SummaryItem label="Account holder" value={paymentAccount.account_name} />
+                <SummaryItem
+                  label="Bank"
+                  value={
+                    paymentBanks.find((b) => b.code === paymentAccount.bank_code)?.name ||
+                    paymentAccount.bank_code ||
+                    "—"
+                  }
+                />
+                <SummaryItem
+                  label="Account number"
+                  value={
+                    paymentAccount.account_number_masked ||
+                    paymentAccount.account_number ||
+                    "—"
+                  }
+                />
+                <SummaryItem label="Email" value={paymentAccount.account_email || "—"} />
+                <SummaryItem label="Phone" value={paymentAccount.account_phone || "—"} />
               </SummarySection>
             </Stack>
           ) : null}
@@ -4588,6 +4823,132 @@ export default function DriverSetup() {
                   </Typography>
                 </Box>
               )}
+            </Stack>
+          )}
+
+          {view === "wizard" && step === 8 && (
+            <Stack
+              spacing={2}
+              sx={{ width: "100%", maxWidth: "100%", boxSizing: "border-box", px: formSidePad, minWidth: 0 }}
+            >
+              <Box
+                sx={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  p: { xs: 1.75, md: 2.25 },
+                  borderRadius: { xs: 0, sm: 3 },
+                  border: "1px solid rgba(11,31,58,0.08)",
+                  bgcolor: "rgba(255,255,255,0.9)",
+                  boxShadow: "0 10px 28px rgba(11,31,58,0.05)",
+                }}
+              >
+                <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mb: 1.75 }}>
+                  <Box
+                    sx={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: "14px",
+                      display: "grid",
+                      placeItems: "center",
+                      bgcolor: "rgba(22,163,74,0.12)",
+                      color: "#15803d",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <AccountBalanceRoundedIcon />
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: "1rem" }}>
+                      Where should LODIT pay you?
+                    </Typography>
+                    <Typography sx={{ color: HOME.inkMuted, fontSize: "0.86rem", mt: 0.25 }}>
+                      Use a Kenyan bank account. Paystack payouts need a bank account — not M-Pesa alone.
+                    </Typography>
+                  </Box>
+                </Stack>
+
+                <Box sx={formGrid3Sx}>
+                  <SetupField
+                    select
+                    label="Account type *"
+                    value={paymentAccount.account_type || "individual"}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({ ...p, account_type: e.target.value }))
+                    }
+                  >
+                    <MenuItem value="individual">Individual driver</MenuItem>
+                    <MenuItem value="business">Registered business</MenuItem>
+                  </SetupField>
+                  <SetupField
+                    label={
+                      paymentAccount.account_type === "business"
+                        ? "Registered business name *"
+                        : "Full legal name *"
+                    }
+                    value={paymentAccount.business_name}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({ ...p, business_name: e.target.value }))
+                    }
+                  />
+                  <SetupField
+                    label="Account holder name *"
+                    value={paymentAccount.account_name}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({ ...p, account_name: e.target.value }))
+                    }
+                  />
+                  <SetupField
+                    select
+                    label="Bank *"
+                    value={paymentAccount.bank_code}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({ ...p, bank_code: e.target.value }))
+                    }
+                  >
+                    <MenuItem value="">Select bank</MenuItem>
+                    {paymentBanks.map((bank) => (
+                      <MenuItem key={bank.code} value={bank.code}>
+                        {bank.name}
+                      </MenuItem>
+                    ))}
+                  </SetupField>
+                  <SetupField
+                    label="Bank account number *"
+                    value={paymentAccount.account_number}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({
+                        ...p,
+                        account_number: e.target.value.replace(/[^\d\s-]/g, ""),
+                      }))
+                    }
+                    inputProps={{ inputMode: "numeric", autoComplete: "off" }}
+                  />
+                  <SetupField
+                    label="Account email"
+                    type="email"
+                    value={paymentAccount.account_email}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({ ...p, account_email: e.target.value }))
+                    }
+                  />
+                  <SetupField
+                    label="Phone"
+                    value={paymentAccount.account_phone}
+                    onChange={(e) =>
+                      setPaymentAccount((p) => ({ ...p, account_phone: e.target.value }))
+                    }
+                  />
+                </Box>
+
+                {paymentAccount.verification_status ? (
+                  <Typography sx={{ mt: 1.5, fontSize: "0.8rem", color: HOME.inkMuted, fontWeight: 600 }}>
+                    Status: {paymentAccount.verification_status}
+                    {paymentAccount.account_number_masked
+                      ? ` · saved as ${paymentAccount.account_number_masked}`
+                      : ""}
+                  </Typography>
+                ) : null}
+              </Box>
             </Stack>
           )}
         </Box>

@@ -5,12 +5,18 @@ import DeliveryActions from "../driver/DeliveryActions";
 import {
   Box,
   Chip,
+  Fab,
+  IconButton,
   Paper,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
+import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import TurnRightRoundedIcon from "@mui/icons-material/TurnRightRounded";
 import { sessionAuthHeaders } from "../../auth/sessionAuth";
 
@@ -470,7 +476,43 @@ export function JobRouteSummary({ job, route, showNavigate = true, title = "Your
 }
 
 export function JobRouteSummaries({ jobs, routes, showNavigate = true, onJobChanged }) {
+  const isCompact = useMediaQuery((theme) => theme.breakpoints.down("md"));
+  const [panelOpen, setPanelOpen] = useState(true);
+
+  useEffect(() => {
+    // Desktop: always show. Mobile: start collapsed so the map stays clear.
+    setPanelOpen(!isCompact);
+  }, [isCompact]);
+
   if (!jobs.length) return null;
+
+  if (isCompact && !panelOpen) {
+    return (
+      <Fab
+        color="primary"
+        aria-label="Show job details"
+        onClick={() => setPanelOpen(true)}
+        sx={{
+          position: "absolute",
+          top: 12,
+          right: 12,
+          zIndex: 500,
+          bgcolor: "#0B1F3A",
+          color: "#fff",
+          boxShadow: "0 10px 24px rgba(8,22,43,0.28)",
+          "&:hover": { bgcolor: "#16325A" },
+          width: 52,
+          height: 52,
+        }}
+      >
+        <Stack alignItems="center" spacing={0} sx={{ lineHeight: 1 }}>
+          <LocalShippingRoundedIcon sx={{ fontSize: 20 }} />
+          <ExpandLessRoundedIcon sx={{ fontSize: 16, mt: -0.35 }} />
+        </Stack>
+      </Fab>
+    );
+  }
+
   return (
     <Box
       sx={{
@@ -478,12 +520,55 @@ export function JobRouteSummaries({ jobs, routes, showNavigate = true, onJobChan
         top: 12,
         right: 12,
         zIndex: 500,
-        width: 332,
+        width: { xs: 332, md: 420, lg: 460 },
         maxWidth: "calc(100% - 24px)",
         maxHeight: "calc(100% - 24px)",
         overflowY: "auto",
       }}
     >
+      {isCompact ? (
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          sx={{
+            mb: 1,
+            px: 1.25,
+            py: 0.75,
+            borderRadius: 999,
+            bgcolor: "rgba(255,255,255,0.96)",
+            border: "1px solid rgba(11,31,58,0.1)",
+            boxShadow: "0 8px 20px rgba(8,22,43,0.14)",
+          }}
+        >
+          <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+            <LocalShippingRoundedIcon sx={{ fontSize: 18, color: "#0B1F3A" }} />
+            <Typography
+              sx={{
+                fontWeight: 800,
+                fontSize: "0.82rem",
+                color: "#0B1F3A",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Job details
+            </Typography>
+          </Stack>
+          <IconButton
+            size="small"
+            aria-label="Hide job details"
+            onClick={() => setPanelOpen(false)}
+            sx={{
+              color: "#0B1F3A",
+              bgcolor: "rgba(11,31,58,0.06)",
+              "&:hover": { bgcolor: "rgba(11,31,58,0.12)" },
+            }}
+          >
+            <ExpandMoreRoundedIcon fontSize="small" />
+          </IconButton>
+        </Stack>
+      ) : null}
+
       <Stack spacing={1}>
         {jobs.map((job) => (
           <JobRouteSummary

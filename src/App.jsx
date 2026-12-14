@@ -61,6 +61,7 @@ const DriverStatsHome = lazy(() => import("./pages/DriverStatsHome"));
 const DriverSetup = lazy(() => import("./pages/DriverSetup"));
 const DriverMap = lazy(() => import("./pages/DriverMap"));
 const DriverJobs = lazy(() => import("./pages/DriverJobs"));
+const DriverEarnings = lazy(() => import("./pages/DriverEarnings"));
 const LoditAssistant = lazy(() => import("./components/chat/LoditAssistant"));
 
 function ScrollToTop() {
@@ -142,6 +143,7 @@ function AppLayout() {
             <Route path="/driver/home" element={<DriverStatsHome />} />
             <Route path="/driver" element={<DriverHome />} />
             <Route path="/driver/setup" element={<DriverSetup />} />
+            <Route path="/driver/earnings" element={<DriverEarnings />} />
             <Route path="/driver/map" element={<DriverMap />} />
             <Route path="/driver/jobs" element={<DriverJobs />} />
             <Route path="*" element={<Navigate to="/" replace />} />

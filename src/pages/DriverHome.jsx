@@ -16,6 +16,7 @@ import BadgeRoundedIcon from "@mui/icons-material/BadgeRounded";
 import BusinessCenterRoundedIcon from "@mui/icons-material/BusinessCenterRounded";
 import DirectionsCarFilledRoundedIcon from "@mui/icons-material/DirectionsCarFilledRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
+import AccountBalanceRoundedIcon from "@mui/icons-material/AccountBalanceRounded";
 import ImageRoundedIcon from "@mui/icons-material/ImageRounded";
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import MapRoundedIcon from "@mui/icons-material/MapRounded";
@@ -261,6 +262,7 @@ export default function DriverHome() {
   const [hasCost, setHasCost] = useState(false);
   const [hasImage, setHasImage] = useState(false);
   const [hasDocuments, setHasDocuments] = useState(false);
+  const [hasPayment, setHasPayment] = useState(false);
   const [setupComplete, setSetupComplete] = useState(() =>
     Boolean(user?.driver_verified || user?.driver_onboarding_complete || user?.has_driver_profile)
   );
@@ -298,6 +300,7 @@ export default function DriverHome() {
       setHasCost(false);
       setHasImage(false);
       setHasDocuments(false);
+      setHasPayment(false);
       setSetupComplete(false);
       setVerificationStatus("pending");
       setCanReceiveJobs(false);
@@ -339,6 +342,7 @@ export default function DriverHome() {
     setHasCost(Boolean(withCost));
     setHasImage(withImage);
     setHasDocuments(withDocs);
+    setHasPayment(Boolean(setup.has_payment_account));
     setSetupComplete(Boolean(setup.setup_complete));
     setVerificationStatus(setup.verification_status || profile?.verification_status || "pending");
     setCanReceiveJobs(Boolean(setup.driver_verified || setup.verification_status === "verified"));
@@ -465,8 +469,18 @@ export default function DriverHome() {
           : "Add logbook, insurance or road license.",
         icon: <DescriptionRoundedIcon />,
       },
+      {
+        key: "payout",
+        n: 8,
+        done: hasPayment,
+        title: "Payout",
+        detail: hasPayment
+          ? "Bank payout details are saved."
+          : "Add the bank account for your earnings.",
+        icon: <AccountBalanceRoundedIcon />,
+      },
     ],
-    [hasPhoto, hasLicense, hasBusiness, hasVehicle, hasCost, hasImage, hasDocuments]
+    [hasPhoto, hasLicense, hasBusiness, hasVehicle, hasCost, hasImage, hasDocuments, hasPayment]
   );
 
   const doneCount = steps.filter((s) => s.done).length;
@@ -562,7 +576,7 @@ export default function DriverHome() {
                   gap: { xs: 1.5, md: 2 },
                 }}
               >
-                {[0, 1, 2, 3, 4].map((i) => (
+                {[0, 1, 2, 3, 4, 5].map((i) => (
                   <Skeleton
                     key={i}
                     variant="rounded"
@@ -572,8 +586,8 @@ export default function DriverHome() {
                       borderRadius: 3,
                       bgcolor: "rgba(11,31,58,0.06)",
                       gridColumn: {
-                        sm: i === 2 ? "span 2" : "span 1",
-                        md: i >= 3 ? "span 3" : "span 2",
+                        sm: "span 1",
+                        md: "span 2",
                       },
                     }}
                   />
@@ -1039,7 +1053,7 @@ export default function DriverHome() {
                   ) : null}
                 </Box>
 
-                {/* Photo & License cards placed alongside the progress card */}
+                {/* Photo & License cards beside the progress card */}
                 <Box
                   sx={{
                     width: "100%",
@@ -1098,9 +1112,8 @@ export default function DriverHome() {
                   gap: { xs: 1.5, md: 2 },
                 }}
               >
-                {bottomSteps.map((step, idx) => {
+                {bottomSteps.map((step) => {
                   const stepIndex = steps.findIndex((s) => s.key === step.key);
-                  const isBottomPair = step.key === "image" || step.key === "documents";
                   return (
                     <Box
                       key={step.key}
@@ -1108,8 +1121,8 @@ export default function DriverHome() {
                         minWidth: 0,
                         height: "100%",
                         gridColumn: {
-                          sm: idx === 2 ? "span 2" : "span 1",
-                          md: isBottomPair ? "span 3" : "span 2",
+                          sm: "span 1",
+                          md: "span 2",
                         },
                       }}
                     >
