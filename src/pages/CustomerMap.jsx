@@ -16,7 +16,9 @@ import {
 import MyLocationRoundedIcon from "@mui/icons-material/MyLocationRounded";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import { HOME } from "../components/Home/homeShared";
-import {
+import LiveVehicleMarker, {
+  navigationDrawLine,
+  navigationRouteLine,
   vehicleKindFromType,
   vehicleSvg,
 } from "../components/common/LiveVehicleMarker";
@@ -27,14 +29,27 @@ import {
   TRIP_COLOR,
 } from "../components/common/JobRoute";
 import { sessionAuthHeaders, getUser, hasSession } from "../auth/sessionAuth";
+import { getRealtimeSocket } from "../hooks/realtimeSocket";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
 /** Effectively unlimited zoom (tiles overzoom past OSM native ~19). */
 const MAP_MAX_ZOOM = 28;
 const LOCATION_PUSH_MS = 20000;
-const TRACKING_POLL_MS = 15000;
+/** Uber-style: poll often; socket patches arrive between polls. */
+const TRACKING_POLL_MS = 3000;
 const PRESENCE_POLL_MS = 12000;
+
+function bearingDeg(fromLat, fromLng, toLat, toLng) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const toDeg = (r) => (r * 180) / Math.PI;
+  const φ1 = toRad(fromLat);
+  const φ2 = toRad(toLat);
+  const Δλ = toRad(toLng - fromLng);
+  const y = Math.sin(Δλ) * Math.cos(φ2);
+  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
 
 const PERSON_3D_SVG = `
   <svg viewBox="0 0 64 84" width="46" height="60" aria-hidden="true" style="overflow:visible;filter:drop-shadow(0 6px 10px rgba(8,22,43,0.34));">
@@ -147,6 +162,21 @@ function FitToMe({ me, enabled }) {
   return null;
 }
 
+/** Keep the map centered on the live delivery vehicle while the customer monitors. */
+function FollowTrackedDriver({ tracking, enabled }) {
+  const map = useMap();
+  const target = tracking.find(
+    (item) => item.driver?.latitude != null && item.driver?.longitude != null
+  )?.driver;
+
+  useEffect(() => {
+    if (!enabled || target?.latitude == null || target?.longitude == null) return;
+    map.panTo([target.latitude, target.longitude], { animate: true });
+  }, [enabled, map, target?.latitude, target?.longitude]);
+
+  return null;
+}
+
 function mediaHref(url) {
   if (!url) return null;
   if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
@@ -215,10 +245,12 @@ function DriverMarkerPopup({ driver }) {
   );
 }
 
-function trackingPhase(status) {
-  if (status === "assigned") return { label: "Driver heading to pickup", leg: "to_pickup" };
-  if (status === "picked_up" || status === "in_transit") {
-    return { label: "On the way to drop-off", leg: "trip" };
+function trackingPhase(status, route) {
+  if (status === "assigned" || route?.phase === "to_pickup") {
+    return { label: "Driver heading to pickup", leg: "to_pickup" };
+  }
+  if (status === "picked_up" || status === "in_transit" || route?.phase === "to_dropoff") {
+    return { label: "On the way to drop-off", leg: "to_dropoff" };
   }
   return { label: "Delivery in progress", leg: null };
 }
@@ -228,11 +260,18 @@ function TrackingCard({ item }) {
   const driver = item.driver || {};
   const vehicle = driver.vehicle || null;
   const vehicleLabel = [vehicle?.make, vehicle?.model].filter(Boolean).join(" ");
-  const phase = trackingPhase(item.delivery_status);
+  const phase = trackingPhase(item.delivery_status, item.route);
+  const bookingLabel = item.booking_number || item.booking_id?.slice?.(0, 8) || null;
   const eta =
     phase.leg === "to_pickup"
-      ? item.route?.to_pickup_minutes
-      : item.route?.pickup_to_dropoff_minutes;
+      ? item.route?.to_pickup_minutes ?? item.route?.remaining_minutes
+      : item.route?.to_dropoff_minutes ??
+        item.route?.remaining_minutes ??
+        item.route?.pickup_to_dropoff_minutes;
+  const remainingKm =
+    phase.leg === "to_pickup"
+      ? item.route?.to_pickup_km ?? item.route?.remaining_km
+      : item.route?.to_dropoff_km ?? item.route?.remaining_km ?? item.route?.pickup_to_dropoff_km;
   const updated = driver.last_location_at
     ? new Date(driver.last_location_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : null;
@@ -250,14 +289,31 @@ function TrackingCard({ item }) {
       }}
     >
       <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-        <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: HOME.navyDeep }}>
-          {phase.label}
-        </Typography>
-        {eta != null ? (
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 800, fontSize: "0.9rem", color: HOME.navyDeep }}>
+            {phase.label}
+          </Typography>
+          {bookingLabel ? (
+            <Typography sx={{ fontSize: "0.7rem", color: HOME.inkMuted, fontWeight: 600 }}>
+              {bookingLabel}
+            </Typography>
+          ) : null}
+        </Box>
+        {eta != null || remainingKm != null ? (
           <Chip
             size="small"
-            label={`~${Math.max(1, Math.round(Number(eta)))} min`}
-            sx={{ fontWeight: 700, bgcolor: "rgba(27,94,168,0.1)", color: TO_PICKUP_COLOR }}
+            label={[
+              remainingKm != null ? `${Number(remainingKm).toFixed(1)} km` : null,
+              eta != null ? `~${Math.max(1, Math.round(Number(eta)))} min` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            sx={{
+              fontWeight: 700,
+              bgcolor:
+                phase.leg === "to_dropoff" ? "rgba(241,90,34,0.12)" : "rgba(27,94,168,0.1)",
+              color: phase.leg === "to_dropoff" ? TRIP_COLOR : TO_PICKUP_COLOR,
+            }}
           />
         ) : null}
       </Stack>
@@ -286,7 +342,9 @@ export default function CustomerMap() {
   const [loading, setLoading] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [followMe, setFollowMe] = useState(true);
+  const [followDriver, setFollowDriver] = useState(true);
   const [tracking, setTracking] = useState([]);
+  const prevDriverPosRef = useRef(new Map()); // booking_id -> {lat,lng,heading}
 
   useEffect(() => {
     let cancelled = false;
@@ -295,7 +353,52 @@ export default function CustomerMap() {
         const res = await fetch("/api/jobs/customer/active", { headers: sessionAuthHeaders() });
         if (!res.ok) return;
         const body = await res.json().catch(() => ({}));
-        if (!cancelled) setTracking(body.data || []);
+        if (cancelled) return;
+        const rows = body.data || [];
+        setTracking((prev) =>
+          rows.map((row) => {
+            const old = prev.find((p) => p.booking_id === row.booking_id);
+            // Preserve fresher socket coords if poll is slightly behind.
+            if (
+              old?.driver?.latitude != null &&
+              row?.driver?.latitude != null &&
+              old.driver.last_location_at &&
+              row.driver.last_location_at &&
+              new Date(old.driver.last_location_at) > new Date(row.driver.last_location_at)
+            ) {
+              return {
+                ...row,
+                driver: {
+                  ...row.driver,
+                  latitude: old.driver.latitude,
+                  longitude: old.driver.longitude,
+                  last_location_at: old.driver.last_location_at,
+                  heading: old.driver.heading,
+                },
+              };
+            }
+
+            let heading = old?.driver?.heading ?? 0;
+            const lat = row.driver?.latitude;
+            const lng = row.driver?.longitude;
+            if (lat != null && lng != null) {
+              const prevPos =
+                prevDriverPosRef.current.get(row.booking_id) ||
+                (old?.driver?.latitude != null
+                  ? { lat: old.driver.latitude, lng: old.driver.longitude }
+                  : null);
+              if (prevPos && (prevPos.lat !== lat || prevPos.lng !== lng)) {
+                heading = bearingDeg(prevPos.lat, prevPos.lng, lat, lng);
+              }
+              prevDriverPosRef.current.set(row.booking_id, { lat, lng, heading });
+            }
+
+            return {
+              ...row,
+              driver: row.driver ? { ...row.driver, heading } : row.driver,
+            };
+          })
+        );
       } catch {
         /* next poll retries */
       }
@@ -305,6 +408,48 @@ export default function CustomerMap() {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+    };
+  }, []);
+
+  // Live GPS from the driver phone → customer map (Uber-style).
+  useEffect(() => {
+    const socket = getRealtimeSocket();
+    if (!socket) return undefined;
+
+    const onDriverLocation = (payload) => {
+      if (!payload?.booking_id || payload.latitude == null || payload.longitude == null) return;
+      setTracking((prev) =>
+        prev.map((item) => {
+          if (item.booking_id !== payload.booking_id) return item;
+          const prevPos = prevDriverPosRef.current.get(item.booking_id);
+          let heading = item.driver?.heading ?? 0;
+          if (prevPos && (prevPos.lat !== payload.latitude || prevPos.lng !== payload.longitude)) {
+            heading = bearingDeg(prevPos.lat, prevPos.lng, payload.latitude, payload.longitude);
+          }
+          prevDriverPosRef.current.set(item.booking_id, {
+            lat: payload.latitude,
+            lng: payload.longitude,
+            heading,
+          });
+          return {
+            ...item,
+            delivery_status: payload.delivery_status || item.delivery_status,
+            driver: {
+              ...(item.driver || {}),
+              id: payload.driver_id || item.driver?.id,
+              latitude: payload.latitude,
+              longitude: payload.longitude,
+              last_location_at: payload.last_location_at || new Date().toISOString(),
+              heading,
+            },
+          };
+        })
+      );
+    };
+
+    socket.on("driver:location", onDriverLocation);
+    return () => {
+      socket.off("driver:location", onDriverLocation);
     };
   }, []);
 
@@ -406,7 +551,14 @@ export default function CustomerMap() {
 
   const recenterOnMe = () => {
     if (!meLocation) return;
+    setFollowDriver(false);
     setFollowMe(true);
+  };
+
+  const recenterOnDriver = () => {
+    if (!tracking.length) return;
+    setFollowMe(false);
+    setFollowDriver(true);
   };
 
   // The driver assigned to one of my deliveries is drawn from the tracking data, not as a nearby driver.
@@ -475,7 +627,10 @@ export default function CustomerMap() {
             style={{ height: "100%", width: "100%" }}
             scrollWheelZoom
             whenReady={(event) => {
-              event.target.on("dragstart", () => setFollowMe(false));
+              event.target.on("dragstart", () => {
+                setFollowMe(false);
+                setFollowDriver(false);
+              });
             }}
           >
             <TileLayer
@@ -484,7 +639,11 @@ export default function CustomerMap() {
               maxZoom={MAP_MAX_ZOOM}
               maxNativeZoom={19}
             />
-            <FitToMe me={meLocation} enabled={followMe} />
+            <FitToMe me={meLocation} enabled={followMe && tracking.length === 0} />
+            <FollowTrackedDriver
+              tracking={tracking}
+              enabled={Boolean(followDriver && tracking.length)}
+            />
 
             {meLocation ? (
               <Marker
@@ -531,9 +690,16 @@ export default function CustomerMap() {
               </Marker>
             ))}
 
-            {tracking.map((item) => (
+            {tracking.map((item) => {
+              const toDropoff =
+                item.route?.phase === "to_dropoff" ||
+                item.delivery_status === "picked_up" ||
+                item.delivery_status === "in_transit";
+              const drawLine = navigationDrawLine(item.route);
+              const snapLine = navigationRouteLine(item.route);
+              return (
               <React.Fragment key={`track-${item.booking_id}`}>
-                {item.route?.to_pickup?.length > 1 ? (
+                {!toDropoff && item.route?.to_pickup?.length > 1 ? (
                   <Polyline
                     positions={item.route.to_pickup}
                     pathOptions={{
@@ -545,10 +711,16 @@ export default function CustomerMap() {
                     }}
                   />
                 ) : null}
-                {item.route?.pickup_to_dropoff?.length > 1 ? (
+                {!toDropoff && item.route?.pickup_to_dropoff?.length > 1 ? (
                   <Polyline
                     positions={item.route.pickup_to_dropoff}
-                    pathOptions={{ color: TRIP_COLOR, weight: 6, opacity: 0.9, lineCap: "round" }}
+                    pathOptions={{ color: TRIP_COLOR, weight: 5, opacity: 0.45, lineCap: "round" }}
+                  />
+                ) : null}
+                {toDropoff && drawLine?.length > 1 ? (
+                  <Polyline
+                    positions={drawLine}
+                    pathOptions={{ color: TRIP_COLOR, weight: 6, opacity: 0.95, lineCap: "round" }}
                   />
                 ) : null}
 
@@ -612,26 +784,27 @@ export default function CustomerMap() {
                 ) : null}
 
                 {item.driver?.latitude != null && item.driver?.longitude != null ? (
-                  <Marker
-                    position={[item.driver.latitude, item.driver.longitude]}
-                    icon={trackedIcons.get(item.booking_id) || defaultDriverIcon}
-                    zIndexOffset={800}
-                  >
-                    <Popup minWidth={180} maxWidth={240}>
-                      <DriverMarkerPopup
-                        driver={{
-                          full_name: item.driver.full_name,
-                          vehicle: {
-                            ...item.driver.vehicle,
-                            vehicle_type: item.driver.vehicle?.vehicle_type_name,
-                          },
-                        }}
-                      />
-                    </Popup>
-                  </Marker>
+                  <LiveVehicleMarker
+                    latitude={item.driver.latitude}
+                    longitude={item.driver.longitude}
+                    kind={vehicleKindFromType(
+                      item.driver.vehicle?.vehicle_type_code,
+                      item.driver.vehicle?.vehicle_type_name
+                    )}
+                    heading={
+                      item.driver.heading ??
+                      prevDriverPosRef.current.get(item.booking_id)?.heading ??
+                      0
+                    }
+                    glideMs={5500}
+                    maxSnapOffsetM={220}
+                    routeLine={snapLine}
+                    popupHtml={`<strong>${item.driver.full_name || "Your driver"}</strong><br/>Live delivery tracking`}
+                  />
                 ) : null}
               </React.Fragment>
-            ))}
+              );
+            })}
           </MapContainer>
         )}
 
@@ -667,6 +840,23 @@ export default function CustomerMap() {
                   border: `1px solid ${HOME.border}`,
                 }}
               />
+              {trackedDriverIds.size ? (
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<LocalShippingRoundedIcon />}
+                  onClick={recenterOnDriver}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 700,
+                    bgcolor: TRIP_COLOR,
+                    boxShadow: HOME.shadowSm,
+                    "&:hover": { bgcolor: "#D94E1A" },
+                  }}
+                >
+                  Follow driver
+                </Button>
+              ) : null}
               <Button
                 size="small"
                 variant="contained"

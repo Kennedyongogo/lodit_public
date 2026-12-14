@@ -56,15 +56,18 @@ function fmtMin(value) {
 }
 
 /**
- * Fetches the driver's route for each job (driver -> pickup -> drop-off).
- * `from` is the driver's current position; the route refreshes when they move
- * about 100 m and on a 30 s timer.
+ * Fetches Uber-style routes for each job.
+ * Before pickup: GPS → pickup (+ planned trip). After pickup: GPS → drop-off remaining.
+ * Refreshes ~every 100 m of movement and on a 20 s timer so off-route paths recalculate.
  */
 export function useOfferRoutes(jobs, from) {
   const [routes, setRoutes] = useState({});
-  const jobKey = jobs.map((job) => job.id).join(",");
-  const fromLat = from?.latitude != null ? Number(from.latitude).toFixed(3) : "none";
-  const fromLng = from?.longitude != null ? Number(from.longitude).toFixed(3) : "none";
+  const jobKey = jobs
+    .map((job) => `${job.id}:${job.delivery_status || job.status || ""}`)
+    .join(",");
+  // ~40 m cells so the driver's navigation line updates often (Uber-like).
+  const fromLat = from?.latitude != null ? Number(from.latitude).toFixed(4) : "none";
+  const fromLng = from?.longitude != null ? Number(from.longitude).toFixed(4) : "none";
 
   useEffect(() => {
     if (!jobKey) {
@@ -76,10 +79,11 @@ export function useOfferRoutes(jobs, from) {
       from?.latitude != null && from?.longitude != null
         ? `?lat=${from.latitude}&lng=${from.longitude}`
         : "";
+    const ids = [...new Set(jobKey.split(",").map((entry) => entry.split(":")[0]))];
 
     const load = async () => {
       const results = await Promise.all(
-        jobKey.split(",").map(async (id) => {
+        ids.map(async (id) => {
           try {
             const res = await fetch(`/api/jobs/offers/${id}/route${query}`, {
               headers: sessionAuthHeaders({ json: false }),
@@ -96,7 +100,7 @@ export function useOfferRoutes(jobs, from) {
     };
 
     load();
-    const timer = setInterval(load, 45000);
+    const timer = setInterval(load, 8000);
     return () => {
       cancelled = true;
       clearInterval(timer);
@@ -105,6 +109,12 @@ export function useOfferRoutes(jobs, from) {
   }, [jobKey, fromLat, fromLng]);
 
   return routes;
+}
+
+function isToDropoffPhase(route, job) {
+  if (route?.phase === "to_dropoff") return true;
+  const status = job?.delivery_status;
+  return status === "picked_up" || status === "in_transit";
 }
 
 function PinPopupContent({ badge, accent, address, note }) {
@@ -141,17 +151,21 @@ function PinPopupContent({ badge, accent, address, note }) {
 }
 
 /**
- * Renders a job on a Leaflet map: route lines, pickup pin and drop-off pin.
+ * Renders a job on a Leaflet map: remaining route, pickup pin and drop-off pin.
  * Must be used inside a MapContainer.
  */
 export function JobRouteLayer({ job, route }) {
   const pickup = toCoord(job.pickup_latitude, job.pickup_longitude);
   const dropoff = toCoord(job.delivery_latitude, job.delivery_longitude);
   const isAccepted = job.status === "accepted";
+  const toDropoff = isToDropoffPhase(route, job);
+  const remainingLine =
+    (toDropoff && (route?.to_dropoff?.length > 1 ? route.to_dropoff : route?.pickup_to_dropoff)) ||
+    null;
 
   return (
     <>
-      {route?.to_pickup?.length > 1 ? (
+      {!toDropoff && route?.to_pickup?.length > 1 ? (
         <Polyline
           positions={route.to_pickup}
           pathOptions={{
@@ -163,21 +177,39 @@ export function JobRouteLayer({ job, route }) {
           }}
         />
       ) : null}
-      {route?.pickup_to_dropoff?.length > 1 ? (
+      {!toDropoff && route?.pickup_to_dropoff?.length > 1 ? (
         <Polyline
           positions={route.pickup_to_dropoff}
-          pathOptions={{ color: TRIP_COLOR, weight: 6, opacity: 0.9, lineCap: "round" }}
+          pathOptions={{ color: TRIP_COLOR, weight: 5, opacity: 0.55, lineCap: "round" }}
+        />
+      ) : null}
+      {toDropoff && remainingLine?.length > 1 ? (
+        <Polyline
+          positions={remainingLine}
+          pathOptions={{ color: TRIP_COLOR, weight: 6, opacity: 0.95, lineCap: "round" }}
         />
       ) : null}
 
       {pickup ? (
-        <Marker position={pickup} icon={pickupPinIcon}>
+        <Marker position={pickup} icon={pickupPinIcon} opacity={toDropoff ? 0.55 : 1}>
           <Popup>
             <PinPopupContent
-              badge={isAccepted ? "Pickup · Your job" : "Pickup · Open offer"}
+              badge={
+                toDropoff
+                  ? "Pickup · Done"
+                  : isAccepted
+                    ? "Pickup · Your job"
+                    : "Pickup · Open offer"
+              }
               accent={TRIP_COLOR}
               address={job.pickup_address_text || "Pickup location"}
-              note={isAccepted ? "Directions are in your workspace panel." : null}
+              note={
+                toDropoff
+                  ? "Cargo collected. Follow the live route to drop-off."
+                  : isAccepted
+                    ? "Directions are in your workspace panel."
+                    : null
+              }
             />
           </Popup>
         </Marker>
@@ -198,28 +230,47 @@ export function JobRouteLayer({ job, route }) {
   );
 }
 
-/** In-app turn-by-turn list for the selected leg (pickup or drop-off). */
-function DirectionsPanel({ route }) {
-  const legs = [
-    {
-      key: "to_pickup",
-      label: "To pickup",
-      steps: route?.to_pickup_steps || [],
-      km: route?.to_pickup_km,
-      minutes: route?.to_pickup_minutes,
-    },
-    {
-      key: "trip",
-      label: "To drop-off",
-      steps: route?.pickup_to_dropoff_steps || [],
-      km: route?.pickup_to_dropoff_km,
-      minutes: route?.pickup_to_dropoff_minutes,
-    },
-  ].filter((leg) => leg.steps.length > 0);
+/** In-app turn-by-turn list for the active remaining leg. */
+function DirectionsPanel({ route, job }) {
+  const toDropoff = isToDropoffPhase(route, job);
+  const legs = (
+    toDropoff
+      ? [
+          {
+            key: "to_dropoff",
+            label: "Remaining to drop-off",
+            steps: route?.to_dropoff_steps?.length
+              ? route.to_dropoff_steps
+              : route?.pickup_to_dropoff_steps || [],
+            km: route?.to_dropoff_km ?? route?.pickup_to_dropoff_km,
+            minutes: route?.to_dropoff_minutes ?? route?.pickup_to_dropoff_minutes,
+          },
+        ]
+      : [
+          {
+            key: "to_pickup",
+            label: "To pickup",
+            steps: route?.to_pickup_steps || [],
+            km: route?.to_pickup_km,
+            minutes: route?.to_pickup_minutes,
+          },
+          {
+            key: "trip",
+            label: "Full trip (preview)",
+            steps: route?.pickup_to_dropoff_steps || [],
+            km: route?.pickup_to_dropoff_km,
+            minutes: route?.pickup_to_dropoff_minutes,
+          },
+        ]
+  ).filter((leg) => leg.steps.length > 0);
 
-  // Pickup leg first (until the driver has reached pickup), unless the user picks the trip leg.
   const [selected, setSelected] = useState(null);
   const [showAll, setShowAll] = useState(false);
+
+  useEffect(() => {
+    setSelected(null);
+    setShowAll(false);
+  }, [route?.phase, job?.delivery_status, job?.id]);
 
   if (!legs.length) {
     return (
@@ -338,6 +389,14 @@ function DirectionsPanel({ route }) {
 
 /** Card with distances, ETA, in-app directions and delivery actions for one job. */
 export function JobRouteSummary({ job, route, showNavigate = true, title = "Your job", onJobChanged }) {
+  const toDropoff = isToDropoffPhase(route, job);
+  const remainingKm = toDropoff
+    ? route?.to_dropoff_km ?? route?.remaining_km ?? route?.pickup_to_dropoff_km
+    : route?.to_pickup_km ?? route?.remaining_km;
+  const remainingMin = toDropoff
+    ? route?.to_dropoff_minutes ?? route?.remaining_minutes ?? route?.pickup_to_dropoff_minutes
+    : route?.to_pickup_minutes ?? route?.remaining_minutes;
+
   return (
     <Paper
       elevation={0}
@@ -356,13 +415,13 @@ export function JobRouteSummary({ job, route, showNavigate = true, title = "Your
         </Typography>
         <Chip
           size="small"
-          label="Active"
+          label={toDropoff ? "To drop-off" : "To pickup"}
           sx={{
             height: 22,
             fontSize: "0.7rem",
             fontWeight: 700,
-            bgcolor: "rgba(46,125,50,0.12)",
-            color: DROPOFF_COLOR,
+            bgcolor: toDropoff ? "rgba(241,90,34,0.12)" : "rgba(46,125,50,0.12)",
+            color: toDropoff ? TRIP_COLOR : DROPOFF_COLOR,
           }}
         />
       </Stack>
@@ -378,15 +437,17 @@ export function JobRouteSummary({ job, route, showNavigate = true, title = "Your
               borderRadius: "50%",
               bgcolor: TRIP_COLOR,
               flexShrink: 0,
+              opacity: toDropoff ? 0.45 : 1,
               boxShadow: `0 0 0 3px ${TRIP_COLOR}26`,
             }}
           />
           <Typography
             sx={{
               fontSize: "0.78rem",
-              color: "#0B1F3A",
+              color: toDropoff ? "#8A97A8" : "#0B1F3A",
               fontWeight: 600,
               lineHeight: 1.3,
+              textDecoration: toDropoff ? "line-through" : "none",
               display: "-webkit-box",
               WebkitLineClamp: 1,
               WebkitBoxOrient: "vertical",
@@ -412,8 +473,8 @@ export function JobRouteSummary({ job, route, showNavigate = true, title = "Your
           <Typography
             sx={{
               fontSize: "0.78rem",
-              color: "#4A5A70",
-              fontWeight: 500,
+              color: toDropoff ? "#0B1F3A" : "#4A5A70",
+              fontWeight: toDropoff ? 700 : 500,
               lineHeight: 1.3,
               display: "-webkit-box",
               WebkitLineClamp: 1,
@@ -427,44 +488,64 @@ export function JobRouteSummary({ job, route, showNavigate = true, title = "Your
         </Stack>
       </Stack>
 
-      {/* Distance & ETA pills */}
-      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mt: 1.25 }}>
+      {/* Distance & ETA pills — live remaining after pickup */}
+      {toDropoff ? (
         <Box
           sx={{
+            mt: 1.25,
             px: 1.1,
-            py: 0.75,
-            borderRadius: 2,
-            bgcolor: "#F4F7FB",
-            border: "1px solid rgba(11,31,58,0.06)",
-          }}
-        >
-          <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#5A6B82", textTransform: "uppercase" }}>
-            To pickup
-          </Typography>
-          <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
-            {route?.to_pickup ? `${fmtKm(route.to_pickup_km)}${fmtMin(route.to_pickup_minutes)}` : "Waiting GPS"}
-          </Typography>
-        </Box>
-        <Box
-          sx={{
-            px: 1.1,
-            py: 0.75,
+            py: 0.85,
             borderRadius: 2,
             bgcolor: "#FFF6F2",
             border: "1px solid rgba(241,90,34,0.14)",
           }}
         >
           <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#B84316", textTransform: "uppercase" }}>
-            Trip
+            Remaining (live)
           </Typography>
-          <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
-            {fmtKm(route?.pickup_to_dropoff_km)}
-            {fmtMin(route?.pickup_to_dropoff_minutes)}
+          <Typography sx={{ fontSize: "0.86rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
+            {remainingKm != null ? `${fmtKm(remainingKm)}${fmtMin(remainingMin)}` : "Waiting GPS"}
           </Typography>
         </Box>
-      </Box>
+      ) : (
+        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mt: 1.25 }}>
+          <Box
+            sx={{
+              px: 1.1,
+              py: 0.75,
+              borderRadius: 2,
+              bgcolor: "#F4F7FB",
+              border: "1px solid rgba(11,31,58,0.06)",
+            }}
+          >
+            <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#5A6B82", textTransform: "uppercase" }}>
+              To pickup
+            </Typography>
+            <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
+              {route?.to_pickup ? `${fmtKm(route.to_pickup_km)}${fmtMin(route.to_pickup_minutes)}` : "Waiting GPS"}
+            </Typography>
+          </Box>
+          <Box
+            sx={{
+              px: 1.1,
+              py: 0.75,
+              borderRadius: 2,
+              bgcolor: "#FFF6F2",
+              border: "1px solid rgba(241,90,34,0.14)",
+            }}
+          >
+            <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#B84316", textTransform: "uppercase" }}>
+              Full trip
+            </Typography>
+            <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: "#0B1F3A", whiteSpace: "nowrap" }}>
+              {fmtKm(route?.pickup_to_dropoff_km)}
+              {fmtMin(route?.pickup_to_dropoff_minutes)}
+            </Typography>
+          </Box>
+        </Box>
+      )}
 
-      {showNavigate ? <DirectionsPanel route={route} /> : null}
+      {showNavigate ? <DirectionsPanel route={route} job={job} /> : null}
 
       {job?.delivery_id ? (
         <Box sx={{ mt: 1.25, pt: 1.25, borderTop: "1px solid rgba(11,31,58,0.08)" }}>

@@ -29,6 +29,7 @@ import useLiveLocation from "../hooks/useLiveLocation";
 import useDriverJobs from "../hooks/useDriverJobs";
 import { JobRouteLayer, useOfferRoutes } from "../components/common/JobRoute";
 import LiveVehicleMarker, {
+  navigationRouteLine,
   vehicleKindFromVehicle,
   useTravelHeading,
 } from "../components/common/LiveVehicleMarker";
@@ -53,20 +54,27 @@ const WORKSPACE_TILES = {
   },
 };
 
-/** Once per set of active jobs, zoom the card map to fit the job's route. */
+/** Zoom the card map to the live remaining route (refits when phase changes). */
 function FitJobRoute({ jobs, routes }) {
   const map = useMap();
   const fittedKey = useRef("");
 
   useEffect(() => {
-    const key = jobs.map((job) => job.id).join(",");
+    const key = jobs
+      .map((job) => `${job.id}:${job.delivery_status || ""}:${routes[job.id]?.phase || ""}`)
+      .join(",");
     if (!key || fittedKey.current === key) return;
 
     const points = [];
     for (const job of jobs) {
       const route = routes[job.id];
-      if (route?.to_pickup) points.push(...route.to_pickup);
-      if (route?.pickup_to_dropoff) points.push(...route.pickup_to_dropoff);
+      if (route?.phase === "to_dropoff") {
+        if (route?.to_dropoff?.length) points.push(...route.to_dropoff);
+        else if (route?.pickup_to_dropoff?.length) points.push(...route.pickup_to_dropoff);
+      } else {
+        if (route?.to_pickup) points.push(...route.to_pickup);
+        if (route?.pickup_to_dropoff) points.push(...route.pickup_to_dropoff);
+      }
     }
     if (points.length < 2) return;
 
@@ -910,7 +918,17 @@ export default function DriverHome() {
                         longitude={Number(location.longitude)}
                         kind={vehicleKind}
                         heading={heading}
-                        popupHtml='<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">Live GPS active</div>'
+                        glideMs={3000}
+                        routeLine={navigationRouteLine(
+                          activeRoutes[
+                            (
+                              activeJobs.find((j) =>
+                                ["picked_up", "in_transit", "assigned"].includes(j.delivery_status)
+                              ) || activeJobs[0]
+                            )?.id
+                          ]
+                        )}
+                        popupHtml='<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">You · on route</div>'
                       />
                     ) : null}
                   </MapContainer>

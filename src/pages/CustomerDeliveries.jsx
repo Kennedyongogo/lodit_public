@@ -30,9 +30,17 @@ import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
+import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import { HOME } from "../components/Home/homeShared";
 import { DELIVERY_STATUS_LABEL } from "../components/driver/DeliveryActions";
 import { sessionAuthHeaders } from "../auth/sessionAuth";
+
+function mediaHref(url) {
+  if (!url) return null;
+  if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
+  if (url.startsWith("/")) return url;
+  return `/${url}`;
+}
 
 const DISPUTE_KINDS = [
   { value: "damage", label: "Damaged goods" },
@@ -340,6 +348,9 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
   const paid = payments.some((p) => p.status === "paid");
   const pending = payments.some((p) => p.status === "pending");
   const delivery = booking.deliveries?.[0];
+  const proofPhotos = (delivery?.proofs || []).filter(
+    (p) => p.proof_type === "photo" && p.proof_url
+  );
   const hasReview = (booking.reviews || []).length > 0;
   const disputes = booking.disputes || [];
   const bookingInvoices = invoices.filter((inv) => inv.booking_id === booking.id);
@@ -565,6 +576,62 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
             >
               {trackingItem.receiver_code}
             </Box>
+          </Stack>
+        ) : null}
+
+        {proofPhotos.length > 0 ? (
+          <Stack
+            spacing={1}
+            sx={{
+              mt: 1.75,
+              p: 1.5,
+              borderRadius: 2.5,
+              bgcolor: "rgba(46, 125, 50, 0.05)",
+              border: "1px solid rgba(46, 125, 50, 0.18)",
+            }}
+          >
+            <Stack direction="row" spacing={1} alignItems="center">
+              <PhotoCameraRoundedIcon sx={{ fontSize: 18, color: "#2e7d32" }} />
+              <Typography sx={{ fontSize: "0.84rem", fontWeight: 800, color: HOME.navyDeep }}>
+                Delivery proof photo
+              </Typography>
+            </Stack>
+            {proofPhotos[0]?.recipient_name ? (
+              <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
+                Received by <strong>{proofPhotos[0].recipient_name}</strong>
+              </Typography>
+            ) : null}
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+              {proofPhotos.map((proof) => {
+                const src = mediaHref(proof.proof_url);
+                return (
+                  <Box
+                    key={proof.id}
+                    component="a"
+                    href={src}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{
+                      display: "block",
+                      width: { xs: 112, sm: 140 },
+                      height: { xs: 112, sm: 140 },
+                      borderRadius: 2,
+                      overflow: "hidden",
+                      border: "1px solid rgba(11, 31, 58, 0.12)",
+                      boxShadow: "0 6px 16px rgba(8,22,43,0.12)",
+                      bgcolor: "#fff",
+                    }}
+                  >
+                    <Box
+                      component="img"
+                      src={src}
+                      alt="Proof of delivery"
+                      sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                    />
+                  </Box>
+                );
+              })}
+            </Stack>
           </Stack>
         ) : null}
 

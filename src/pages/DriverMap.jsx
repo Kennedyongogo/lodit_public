@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { useNavigate } from "react-router-dom";
@@ -21,6 +21,7 @@ import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
 import LiveVehicleMarker, {
   fetchPrimaryVehicleKind,
+  navigationRouteLine,
   useTravelHeading,
 } from "../components/common/LiveVehicleMarker";
 import DispatchBell from "../components/driver/DispatchBell";
@@ -93,8 +94,27 @@ export default function DriverMap() {
 
   const heading = useTravelHeading(location);
   const [vehicleKind, setVehicleKind] = useState("van");
+  /** On-road display position from LiveVehicleMarker (Uber driver follow-cam). */
+  const [displayPos, setDisplayPos] = useState(null);
   const { offers, active, refresh } = useDriverJobs({ enabled: ready });
   const activeRoutes = useOfferRoutes(active, location);
+
+  const navJob = useMemo(() => {
+    if (!active?.length) return null;
+    return (
+      active.find((j) => j.delivery_status === "in_transit") ||
+      active.find((j) => j.delivery_status === "picked_up") ||
+      active.find((j) => j.delivery_status === "assigned") ||
+      active[0]
+    );
+  }, [active]);
+
+  const navRouteLine = useMemo(
+    () => navigationRouteLine(navJob ? activeRoutes[navJob.id] : null),
+    [activeRoutes, navJob]
+  );
+
+  const followTarget = displayPos || location;
 
   useEffect(() => {
     let cancelled = false;
@@ -335,26 +355,34 @@ export default function DriverMap() {
               maxZoom={MAP_MAX_ZOOM}
               maxNativeZoom={19}
             />
-            <FollowMe location={location} enabled={followMe} />
+            <FollowMe location={followTarget} enabled={followMe} />
 
             {location ? (
               <>
-                <CircleMarker
-                  center={[location.latitude, location.longitude]}
-                  radius={22}
-                  pathOptions={{
-                    color: "#1B5EA8",
-                    fillColor: "#1B5EA8",
-                    fillOpacity: 0.12,
-                    weight: 1,
-                  }}
-                />
+                {followTarget ? (
+                  <CircleMarker
+                    center={[followTarget.latitude, followTarget.longitude]}
+                    radius={22}
+                    pathOptions={{
+                      color: "#F15A22",
+                      fillColor: "#F15A22",
+                      fillOpacity: 0.12,
+                      weight: 1,
+                    }}
+                  />
+                ) : null}
                 <LiveVehicleMarker
                   latitude={location.latitude}
                   longitude={location.longitude}
                   kind={vehicleKind}
-                  heading={heading}
-                  popupHtml={`<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">Live GPS active</div>${
+                  heading={displayPos?.heading ?? heading}
+                  glideMs={5500}
+                  maxSnapOffsetM={220}
+                  routeLine={navRouteLine}
+                  onDisplayPosition={setDisplayPos}
+                  popupHtml={`<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">${
+                    navRouteLine ? "Navigating · on route" : "Live GPS active"
+                  }</div>${
                     location.speed != null && Number.isFinite(location.speed)
                       ? `<div class="lodit-popup-meta">Speed: ${(location.speed * 3.6).toFixed(1)} km/h</div>`
                       : ""
