@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   Alert,
   Box,
@@ -12,17 +13,22 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  IconButton,
   MenuItem,
   Rating,
+  Snackbar,
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import TripOriginRoundedIcon from "@mui/icons-material/TripOriginRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
@@ -31,9 +37,107 @@ import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlin
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { HOME } from "../components/Home/homeShared";
 import { DELIVERY_STATUS_LABEL } from "../components/driver/DeliveryActions";
 import { sessionAuthHeaders } from "../auth/sessionAuth";
+
+const MotionButton = motion.create(Button);
+
+const actionRowVariants = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.08, delayChildren: 0.06 },
+  },
+};
+
+const actionItemVariants = {
+  hidden: { opacity: 0, y: 10, scale: 0.97 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { type: "spring", stiffness: 420, damping: 28 },
+  },
+};
+
+function DeliveryActionButton({
+  children,
+  startIcon,
+  onClick,
+  tone = "secondary",
+  fullWidth = false,
+}) {
+  const isPrimary = tone === "primary";
+  const isDanger = tone === "danger";
+  const isAccent = tone === "accent";
+
+  return (
+    <MotionButton
+      variants={actionItemVariants}
+      whileHover={{ y: -2, scale: 1.015 }}
+      whileTap={{ scale: 0.98 }}
+      size="small"
+      variant={isPrimary ? "contained" : "outlined"}
+      startIcon={startIcon}
+      onClick={onClick}
+      fullWidth={fullWidth}
+      sx={{
+        textTransform: "none",
+        fontWeight: isPrimary || isAccent ? 800 : 700,
+        fontSize: "0.8rem",
+        borderRadius: fullWidth ? 2 : "999px",
+        px: fullWidth ? 1.5 : 1.75,
+        py: fullWidth ? 0.7 : 0.45,
+        minHeight: fullWidth ? 36 : 32,
+        lineHeight: 1.2,
+        justifyContent: fullWidth ? "center" : undefined,
+        "& .MuiButton-startIcon": {
+          marginRight: 0.75,
+          "& > *:nth-of-type(1)": { fontSize: "1rem" },
+        },
+        ...(isPrimary
+          ? {
+              background: HOME.goldGradient,
+              color: "#fff",
+              boxShadow: "0 8px 18px rgba(241, 90, 34, 0.28)",
+              "&:hover": {
+                background: `linear-gradient(135deg, ${HOME.goldMuted} 0%, ${HOME.gold} 100%)`,
+                boxShadow: "0 12px 24px rgba(241, 90, 34, 0.36)",
+              },
+            }
+          : null),
+        ...(isAccent
+          ? {
+              color: HOME.navyDeep,
+              borderColor: "rgba(11, 31, 58, 0.22)",
+              bgcolor: "rgba(11, 31, 58, 0.03)",
+              "&:hover": {
+                borderColor: HOME.gold,
+                color: HOME.gold,
+                bgcolor: "rgba(241, 90, 34, 0.06)",
+              },
+            }
+          : null),
+        ...(isDanger
+          ? {
+              color: HOME.inkMuted,
+              borderColor: "rgba(11, 31, 58, 0.18)",
+              bgcolor: "rgba(11, 31, 58, 0.02)",
+              "&:hover": {
+                borderColor: "#c62828",
+                color: "#c62828",
+                bgcolor: "rgba(198, 40, 40, 0.05)",
+              },
+            }
+          : null),
+      }}
+    >
+      {children}
+    </MotionButton>
+  );
+}
 
 function mediaHref(url) {
   if (!url) return null;
@@ -201,18 +305,32 @@ function PayDialog({ booking, onClose, onChanged }) {
   );
 }
 
-function RateDialog({ booking, onClose, onChanged }) {
+const RATING_COPY = {
+  1: { label: "Poor", hint: "Something went wrong on this trip." },
+  2: { label: "Fair", hint: "Below what you expected." },
+  3: { label: "Okay", hint: "Got the job done." },
+  4: { label: "Good", hint: "Solid delivery experience." },
+  5: { label: "Excellent", hint: "Would gladly book again." },
+};
+
+function RateDialog({ booking, onClose, onChanged, onSuccess }) {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const copy = RATING_COPY[rating] || RATING_COPY[5];
+  const bookingNo = booking?.booking_number || "your delivery";
 
   const submit = async () => {
     setError("");
     setBusy(true);
     try {
-      await api("/api/reviews", { method: "POST", body: { booking_id: booking.id, rating, comment } });
-      onChanged();
+      await api("/api/reviews", {
+        method: "POST",
+        body: { booking_id: booking.id, rating, comment },
+      });
+      onChanged?.();
+      onSuccess?.(rating);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -222,31 +340,162 @@ function RateDialog({ booking, onClose, onChanged }) {
   };
 
   return (
-    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontWeight: 800, color: HOME.navyDeep }}>Rate your driver</DialogTitle>
-      <DialogContent>
-        <Stack spacing={1.5} sx={{ mt: 0.5 }}>
-          {error ? <Alert severity="error">{error}</Alert> : null}
-          <Rating value={rating} onChange={(_, value) => setRating(value || 1)} size="large" />
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      fullWidth
+      maxWidth="xs"
+      PaperProps={{
+        sx: {
+          borderRadius: 3.5,
+          overflow: "hidden",
+          boxShadow: "0 24px 56px rgba(7, 20, 38, 0.28)",
+        },
+      }}
+    >
+      <Box
+        sx={{
+          position: "relative",
+          px: 2.25,
+          pt: 2,
+          pb: 1.75,
+          color: "#fff",
+          background: `linear-gradient(135deg, ${HOME.navyDeep} 0%, ${HOME.navy} 58%, #16355F 100%)`,
+        }}
+      >
+        <IconButton
+          aria-label="Close"
+          onClick={onClose}
+          disabled={busy}
+          size="small"
+          sx={{
+            position: "absolute",
+            top: 8,
+            right: 8,
+            color: "rgba(255,255,255,0.85)",
+            bgcolor: "rgba(255,255,255,0.1)",
+            "&:hover": { bgcolor: "rgba(255,255,255,0.18)" },
+          }}
+        >
+          <CloseRoundedIcon fontSize="small" />
+        </IconButton>
+
+        <Stack spacing={0.6} alignItems="center" sx={{ textAlign: "center", px: 1, pr: 3 }}>
+          <Typography
+            sx={{
+              fontFamily: HOME.fontDisplay,
+              fontWeight: 800,
+              fontSize: "1.2rem",
+              letterSpacing: "-0.02em",
+              lineHeight: 1.15,
+            }}
+          >
+            Rate your driver
+          </Typography>
+          <Typography sx={{ fontSize: "0.8rem", color: "rgba(255,255,255,0.76)", maxWidth: 280, lineHeight: 1.4 }}>
+            How was delivery <strong style={{ color: "#fff" }}>{bookingNo}</strong>?
+          </Typography>
+        </Stack>
+      </Box>
+
+      <DialogContent sx={{ px: 2.25, pt: 1.75, pb: 1 }}>
+        <Stack spacing={1.5} alignItems="center">
+          {error ? (
+            <Alert severity="error" sx={{ width: "100%", borderRadius: 2 }}>
+              {error}
+            </Alert>
+          ) : null}
+
+          <Box sx={{ textAlign: "center", width: "100%" }}>
+            <Rating
+              value={rating}
+              onChange={(_, value) => setRating(value || 1)}
+              size="large"
+              icon={<StarRoundedIcon fontSize="inherit" />}
+              emptyIcon={<StarBorderRoundedIcon fontSize="inherit" />}
+              sx={{
+                fontSize: { xs: "2rem", sm: "2.2rem" },
+                color: HOME.gold,
+                "& .MuiRating-iconFilled": { color: HOME.gold },
+                "& .MuiRating-iconHover": { color: HOME.goldMuted },
+                "& .MuiRating-iconEmpty": { color: "rgba(11,31,58,0.22)" },
+              }}
+            />
+            <Typography
+              sx={{
+                mt: 0.75,
+                fontWeight: 800,
+                fontSize: "0.95rem",
+                color: HOME.navyDeep,
+              }}
+            >
+              {copy.label}
+            </Typography>
+            <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.15 }}>
+              {copy.hint}
+            </Typography>
+          </Box>
+
           <TextField
-            label="Comment (optional)"
+            label="Share more (optional)"
+            placeholder="Safe driving, on time, careful with cargo…"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             multiline
-            minRows={2}
+            minRows={1}
+            maxRows={3}
             fullWidth
+            inputProps={{ maxLength: 1000 }}
+            sx={{
+              "& .MuiOutlinedInput-root": {
+                borderRadius: 2,
+                bgcolor: HOME.warmWhite,
+              },
+            }}
           />
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} disabled={busy} sx={{ textTransform: "none" }}>
-          Cancel
+
+      <DialogActions
+        sx={{
+          px: 2.25,
+          pb: 2,
+          pt: 0.25,
+          gap: 1,
+          flexDirection: { xs: "column-reverse", sm: "row" },
+        }}
+      >
+        <Button
+          onClick={onClose}
+          disabled={busy}
+          fullWidth
+          sx={{
+            textTransform: "none",
+            fontWeight: 700,
+            borderRadius: 2,
+            color: HOME.inkMuted,
+            minHeight: 36,
+          }}
+        >
+          Not now
         </Button>
         <Button
           variant="contained"
           onClick={submit}
-          disabled={busy}
-          sx={{ textTransform: "none", fontWeight: 800, bgcolor: HOME.navyDeep }}
+          disabled={busy || !rating}
+          fullWidth
+          sx={{
+            textTransform: "none",
+            fontWeight: 800,
+            borderRadius: 2,
+            minHeight: 36,
+            background: HOME.goldGradient,
+            boxShadow: "0 8px 18px rgba(241,90,34,0.26)",
+            "&:hover": {
+              background: `linear-gradient(135deg, ${HOME.goldMuted} 0%, ${HOME.gold} 100%)`,
+              boxShadow: "0 10px 22px rgba(241,90,34,0.34)",
+            },
+          }}
         >
           {busy ? "Sending…" : "Submit rating"}
         </Button>
@@ -255,13 +504,14 @@ function RateDialog({ booking, onClose, onChanged }) {
   );
 }
 
-function DisputeDialog({ booking, onClose, onChanged }) {
+function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
   const [kind, setKind] = useState("damage");
   const [description, setDescription] = useState("");
-  const [claimed, setClaimed] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const insured = Boolean(booking.insurance_selected);
+  const bookingNo = booking?.booking_number || "your delivery";
+  const kindLabel = DISPUTE_KINDS.find((k) => k.value === kind)?.label || "Issue";
 
   const submit = async () => {
     setError("");
@@ -277,10 +527,10 @@ function DisputeDialog({ booking, onClose, onChanged }) {
           booking_id: booking.id,
           kind,
           description: description.trim(),
-          claimed_amount: claimed ? Number(claimed) : null,
         },
       });
-      onChanged();
+      onChanged?.();
+      onSuccess?.(kindLabel);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -289,51 +539,167 @@ function DisputeDialog({ booking, onClose, onChanged }) {
     }
   };
 
+  const fieldSx = {
+    "& .MuiOutlinedInput-root": {
+      borderRadius: 2,
+      bgcolor: HOME.warmWhite,
+    },
+  };
+
   return (
-    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontWeight: 800, color: HOME.navyDeep }}>Report a problem</DialogTitle>
-      <DialogContent>
-        <Stack spacing={1.5} sx={{ mt: 0.5 }}>
-          {error ? <Alert severity="error">{error}</Alert> : null}
-          <TextField select label="What happened" value={kind} onChange={(e) => setKind(e.target.value)} fullWidth>
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      fullWidth
+      maxWidth="xs"
+      PaperProps={{
+        sx: {
+          borderRadius: 3.5,
+          overflow: "hidden",
+          boxShadow: "0 24px 56px rgba(7, 20, 38, 0.28)",
+        },
+      }}
+    >
+      <Box
+        sx={{
+          position: "relative",
+          px: 2.25,
+          pt: 2,
+          pb: 1.75,
+          color: "#fff",
+          background: `linear-gradient(135deg, ${HOME.navyDeep} 0%, ${HOME.navy} 58%, #16355F 100%)`,
+        }}
+      >
+        <IconButton
+          aria-label="Close"
+          onClick={onClose}
+          disabled={busy}
+          size="small"
+          sx={{
+            position: "absolute",
+            top: 8,
+            right: 8,
+            color: "rgba(255,255,255,0.85)",
+            bgcolor: "rgba(255,255,255,0.1)",
+            "&:hover": { bgcolor: "rgba(255,255,255,0.18)" },
+          }}
+        >
+          <CloseRoundedIcon fontSize="small" />
+        </IconButton>
+
+        <Stack spacing={0.6} alignItems="center" sx={{ textAlign: "center", px: 1, pr: 3 }}>
+          <Typography
+            sx={{
+              fontFamily: HOME.fontDisplay,
+              fontWeight: 800,
+              fontSize: "1.2rem",
+              letterSpacing: "-0.02em",
+              lineHeight: 1.15,
+            }}
+          >
+            Report a problem
+          </Typography>
+          <Typography sx={{ fontSize: "0.8rem", color: "rgba(255,255,255,0.76)", maxWidth: 300, lineHeight: 1.4 }}>
+            Tell us what went wrong with <strong style={{ color: "#fff" }}>{bookingNo}</strong>. We’ll review it quickly.
+          </Typography>
+        </Stack>
+      </Box>
+
+      <DialogContent sx={{ px: 2.25, pt: 1.75, pb: 1 }}>
+        <Stack spacing={1.35}>
+          {error ? (
+            <Alert severity="error" sx={{ borderRadius: 2 }}>
+              {error}
+            </Alert>
+          ) : null}
+
+          <TextField
+            select
+            label="What happened"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+            fullWidth
+            size="small"
+            sx={fieldSx}
+          >
             {DISPUTE_KINDS.map((item) => (
               <MenuItem key={item.value} value={item.value}>
                 {item.label}
               </MenuItem>
             ))}
           </TextField>
+
           <TextField
             label="Describe the problem"
+            placeholder="What happened, when, and any details that help us review…"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             multiline
-            minRows={3}
+            minRows={2}
+            maxRows={4}
             fullWidth
+            size="small"
+            sx={fieldSx}
           />
-          <TextField
-            label="Amount claimed (KES, optional)"
-            value={claimed}
-            onChange={(e) => setClaimed(e.target.value.replace(/[^\d.]/g, ""))}
-            fullWidth
-            inputProps={{ inputMode: "decimal" }}
-          />
+
           {insured ? (
-            <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-              This booking has cargo insurance. Damage and loss claims are paid up to the insured value after review.
-            </Typography>
+            <Box
+              sx={{
+                px: 1.25,
+                py: 1,
+                borderRadius: 2,
+                bgcolor: "rgba(241,90,34,0.08)",
+                border: "1px solid rgba(241,90,34,0.2)",
+              }}
+            >
+              <Typography sx={{ fontSize: "0.76rem", color: HOME.navyDeep, lineHeight: 1.45 }}>
+                Cargo insurance is on this booking. Damage and loss claims are paid up to the insured value after review.
+              </Typography>
+            </Box>
           ) : null}
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} disabled={busy} sx={{ textTransform: "none" }}>
+
+      <DialogActions
+        sx={{
+          px: 2.25,
+          pb: 2,
+          pt: 0.25,
+          gap: 1,
+          flexDirection: { xs: "column-reverse", sm: "row" },
+        }}
+      >
+        <Button
+          onClick={onClose}
+          disabled={busy}
+          fullWidth
+          sx={{
+            textTransform: "none",
+            fontWeight: 700,
+            borderRadius: 2,
+            color: HOME.inkMuted,
+            minHeight: 36,
+          }}
+        >
           Cancel
         </Button>
         <Button
           variant="contained"
-          color="error"
           onClick={submit}
           disabled={busy}
-          sx={{ textTransform: "none", fontWeight: 800 }}
+          fullWidth
+          sx={{
+            textTransform: "none",
+            fontWeight: 800,
+            borderRadius: 2,
+            minHeight: 36,
+            bgcolor: HOME.navyDeep,
+            boxShadow: "0 8px 18px rgba(7,20,38,0.22)",
+            "&:hover": {
+              bgcolor: HOME.navy,
+              boxShadow: "0 10px 22px rgba(7,20,38,0.28)",
+            },
+          }}
         >
           {busy ? "Sending…" : "Submit report"}
         </Button>
@@ -343,6 +709,8 @@ function DisputeDialog({ booking, onClose, onChanged }) {
 }
 
 function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute }) {
+  const theme = useTheme();
+  const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
   const transport = booking.quote?.transport_request;
   const payments = booking.payments || [];
   const paid = payments.some((p) => p.status === "paid");
@@ -355,6 +723,10 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
   const disputes = booking.disputes || [];
   const bookingInvoices = invoices.filter((inv) => inv.booking_id === booking.id);
   const statusColor = STATUS_TONE[booking.status] || HOME.navyDeep;
+  const showPay = !paid && booking.status !== "cancelled";
+  const showRate = booking.status === "completed" && !hasReview;
+  const showDispute = Boolean(delivery || booking.status === "completed");
+  const showActions = showPay || showRate || showDispute;
 
   return (
     <Card
@@ -669,72 +1041,57 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
           </Stack>
         ) : null}
 
-        <Divider sx={{ my: 2, borderColor: "rgba(11, 31, 58, 0.08)" }} />
-
-        <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-          {!paid && booking.status !== "cancelled" ? (
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={<PaymentsRoundedIcon />}
-              onClick={() => onPay(booking)}
+        {showActions ? (
+          <>
+            <Divider sx={{ my: 2, borderColor: "rgba(11, 31, 58, 0.08)" }} />
+            <Box
+              component={motion.div}
+              variants={actionRowVariants}
+              initial="hidden"
+              whileInView="show"
+              viewport={{ once: true, amount: 0.4 }}
               sx={{
-                textTransform: "none",
-                fontWeight: 800,
-                borderRadius: "999px",
-                px: 2.25,
-                py: 0.75,
-                background: HOME.goldGradient,
-                color: "#fff",
-                boxShadow: "0 8px 18px rgba(241, 90, 34, 0.28)",
-                "&:hover": {
-                  background: `linear-gradient(135deg, ${HOME.goldMuted} 0%, ${HOME.gold} 100%)`,
-                  boxShadow: "0 10px 22px rgba(241, 90, 34, 0.36)",
-                },
+                display: "flex",
+                flexDirection: { xs: "column", sm: "row" },
+                flexWrap: { xs: "nowrap", sm: "wrap" },
+                alignItems: { xs: "stretch", sm: "center" },
+                gap: { xs: 1.1, sm: 1.25 },
+                width: "100%",
               }}
             >
-              {pending ? "Complete payment" : "Pay now"}
-            </Button>
-          ) : null}
-          {booking.status === "completed" && !hasReview ? (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<StarRoundedIcon />}
-              onClick={() => onRate(booking)}
-              sx={{
-                textTransform: "none",
-                fontWeight: 700,
-                borderRadius: "999px",
-                px: 2,
-                color: HOME.navyDeep,
-                borderColor: "rgba(11, 31, 58, 0.24)",
-                "&:hover": { borderColor: HOME.navy, bgcolor: "rgba(11, 31, 58, 0.04)" },
-              }}
-            >
-              Rate driver
-            </Button>
-          ) : null}
-          {delivery || booking.status === "completed" ? (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<ReportProblemOutlinedIcon />}
-              onClick={() => onDispute(booking)}
-              sx={{
-                textTransform: "none",
-                fontWeight: 700,
-                borderRadius: "999px",
-                px: 2,
-                color: HOME.inkMuted,
-                borderColor: "rgba(11, 31, 58, 0.18)",
-                "&:hover": { borderColor: "#c62828", color: "#c62828", bgcolor: "rgba(198, 40, 40, 0.04)" },
-              }}
-            >
-              Report a problem
-            </Button>
-          ) : null}
-        </Stack>
+              {showPay ? (
+                <DeliveryActionButton
+                  tone="primary"
+                  fullWidth={isCompact}
+                  startIcon={<PaymentsRoundedIcon />}
+                  onClick={() => onPay(booking)}
+                >
+                  {pending ? "Complete payment" : "Pay now"}
+                </DeliveryActionButton>
+              ) : null}
+              {showRate ? (
+                <DeliveryActionButton
+                  tone="accent"
+                  fullWidth={isCompact}
+                  startIcon={<StarRoundedIcon />}
+                  onClick={() => onRate(booking)}
+                >
+                  Rate driver
+                </DeliveryActionButton>
+              ) : null}
+              {showDispute ? (
+                <DeliveryActionButton
+                  tone="danger"
+                  fullWidth={isCompact}
+                  startIcon={<ReportProblemOutlinedIcon />}
+                  onClick={() => onDispute(booking)}
+                >
+                  Report a problem
+                </DeliveryActionButton>
+              ) : null}
+            </Box>
+          </>
+        ) : null}
       </Box>
     </Card>
   );
@@ -964,6 +1321,7 @@ export default function CustomerDeliveries() {
   const [payFor, setPayFor] = useState(null);
   const [rateFor, setRateFor] = useState(null);
   const [disputeFor, setDisputeFor] = useState(null);
+  const [snack, setSnack] = useState({ open: false, message: "" });
 
   const load = useCallback(async ({ force = false } = {}) => {
     const bust = force ? "?no_cache=true" : "";
@@ -1168,15 +1526,55 @@ export default function CustomerDeliveries() {
         <PayDialog booking={payFor} onClose={() => setPayFor(null)} onChanged={() => load({ force: true })} />
       ) : null}
       {rateFor ? (
-        <RateDialog booking={rateFor} onClose={() => setRateFor(null)} onChanged={() => load({ force: true })} />
+        <RateDialog
+          booking={rateFor}
+          onClose={() => setRateFor(null)}
+          onChanged={() => load({ force: true })}
+          onSuccess={(stars) =>
+            setSnack({
+              open: true,
+              message: `Thanks — your ${stars}-star rating was submitted.`,
+            })
+          }
+        />
       ) : null}
       {disputeFor ? (
         <DisputeDialog
           booking={disputeFor}
           onClose={() => setDisputeFor(null)}
           onChanged={() => load({ force: true })}
+          onSuccess={(label) =>
+            setSnack({
+              open: true,
+              message: `Report submitted (${label}). We’ll follow up soon.`,
+            })
+          }
         />
       ) : null}
+
+      <Snackbar
+        open={snack.open}
+        autoHideDuration={4200}
+        onClose={() => setSnack((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          onClose={() => setSnack((s) => ({ ...s, open: false }))}
+          severity="success"
+          variant="filled"
+          icon={<CheckCircleOutlineRoundedIcon fontSize="inherit" />}
+          sx={{
+            width: "100%",
+            borderRadius: 2.5,
+            fontWeight: 700,
+            bgcolor: HOME.navyDeep,
+            color: "#fff",
+            "& .MuiAlert-icon": { color: HOME.gold },
+          }}
+        >
+          {snack.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

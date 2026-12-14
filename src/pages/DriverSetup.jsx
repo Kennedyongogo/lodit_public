@@ -2842,8 +2842,8 @@ export default function DriverSetup() {
       <Box
         sx={{
           width: "100%",
-          flex: 1,
-          minHeight: 0,
+          flex: isSummary ? "none" : 1,
+          minHeight: isSummary ? "auto" : 0,
           minWidth: 0,
           boxSizing: "border-box",
           px: isSummary
@@ -2855,8 +2855,8 @@ export default function DriverSetup() {
           bgcolor: "rgba(255,255,255,0.82)",
           border: "1px solid rgba(11,31,58,0.07)",
           display: "grid",
-          /* Header | body | actions — no vertical scroll inside the card */
-          gridTemplateRows: "auto minmax(0, 1fr) auto",
+          /* Wizard: fit viewport. Summary: grow with content so the page can scroll on phones. */
+          gridTemplateRows: isSummary ? "auto auto auto" : "auto minmax(0, 1fr) auto",
           gap: { xs: 0.75, md: 1 },
           overflow: isSummary ? "visible" : "hidden",
         }}
@@ -3017,22 +3017,22 @@ export default function DriverSetup() {
           sx={{
             width: "100%",
             minWidth: 0,
-            minHeight: 0,
-            height: "100%",
+            minHeight: isSummary ? "auto" : 0,
+            height: isSummary ? "auto" : "100%",
             display: "flex",
             alignItems: "stretch",
             justifyContent: "center",
-            /* Small: scroll stacked edge-to-edge fields. Large: keep fitted layout. */
+            /* Wizard small: scroll fields inside the card. Summary: let the page scroll. */
             overflowX: "hidden",
             overflowY: isSummary ? "visible" : { xs: "auto", md: "hidden" },
             WebkitOverflowScrolling: "touch",
-            overscrollBehavior: "contain",
+            overscrollBehavior: isSummary ? "auto" : "contain",
             py: isSummary ? 0 : { xs: 0.5, md: 0.75 },
             px: isSummary ? 0.25 : { xs: 0, md: 0.25 },
             "& > *": {
               width: "100%",
               maxWidth: "100%",
-              minHeight: 0,
+              minHeight: isSummary ? "auto" : 0,
               ...(isSummary ? null : { height: { xs: "auto", md: "100%" } }),
             },
           }}

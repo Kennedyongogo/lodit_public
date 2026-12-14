@@ -777,7 +777,12 @@ export default function DriverHome() {
                     bgcolor: "rgba(255,255,255,0.92)",
                   }}
                 >
-                  <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    spacing={1}
+                    sx={{ minWidth: 0, width: "100%" }}
+                  >
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                       <Typography
                         sx={{

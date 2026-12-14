@@ -61,6 +61,7 @@ const DriverStatsHome = lazy(() => import("./pages/DriverStatsHome"));
 const DriverSetup = lazy(() => import("./pages/DriverSetup"));
 const DriverMap = lazy(() => import("./pages/DriverMap"));
 const DriverJobs = lazy(() => import("./pages/DriverJobs"));
+const DriverCompleted = lazy(() => import("./pages/DriverCompleted"));
 const DriverEarnings = lazy(() => import("./pages/DriverEarnings"));
 const LoditAssistant = lazy(() => import("./components/chat/LoditAssistant"));
 
@@ -146,6 +147,7 @@ function AppLayout() {
             <Route path="/driver/earnings" element={<DriverEarnings />} />
             <Route path="/driver/map" element={<DriverMap />} />
             <Route path="/driver/jobs" element={<DriverJobs />} />
+            <Route path="/driver/completed" element={<DriverCompleted />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

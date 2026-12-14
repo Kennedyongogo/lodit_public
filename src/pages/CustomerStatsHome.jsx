@@ -272,27 +272,6 @@ export default function CustomerStatsHome() {
         </Box>
       </motion.div>
 
-      {/* Unpaid callout */}
-      {kpis.unpaid_count > 0 ? (
-        <Alert
-          severity="info"
-          action={
-            <Button
-              color="inherit"
-              size="small"
-              sx={{ fontWeight: 800 }}
-              onClick={() => navigate("/customer/deliveries")}
-            >
-              Pay now
-            </Button>
-          }
-          sx={{ mb: 3, borderRadius: 3 }}
-        >
-          You have <strong>{kpis.unpaid_count}</strong> booking{kpis.unpaid_count > 1 ? "s" : ""} awaiting payment (
-          <strong>{kes(kpis.unpaid_spend_kes)}</strong>).
-        </Alert>
-      ) : null}
-
       {error ? (
         <Alert severity="error" sx={{ mb: 3, borderRadius: 3 }}>
           {error}
@@ -420,25 +399,59 @@ export default function CustomerStatsHome() {
             <Card
               elevation={0}
               sx={{
-                p: 2.5,
+                p: 0,
+                overflow: "hidden",
                 boxSizing: "border-box",
                 borderRadius: 3.5,
                 border: "1px solid rgba(11, 31, 58, 0.08)",
                 bgcolor: "#fff",
               }}
             >
-              <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
-                14-Day Shipping Spend (KES)
-              </Typography>
-              <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mb: 2 }}>
-                Daily booking spend across your moves
-              </Typography>
-              <Box sx={{ width: "100%", height: 260 }}>
+              <Box sx={{ px: 2.5, pt: 2.5, pb: 1.25 }}>
+                <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
+                  14-Day Shipping Spend (KES)
+                </Typography>
+                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+                  Daily booking spend across your moves
+                </Typography>
+              </Box>
+              <Box
+                sx={{
+                  width: "100%",
+                  height: { xs: 270, sm: 290 },
+                  ml: 0,
+                  pl: 0,
+                  pb: 1.25,
+                  boxSizing: "border-box",
+                }}
+              >
                 <BarChart
-                  xAxis={[{ scaleType: "band", data: trend.map((d) => d.label) }]}
-                  series={[{ data: trend.map((d) => d.amount), label: "Spend (KES)", color: HOME.navyDeep }]}
-                  height={250}
-                  margin={{ top: 10, right: 16, bottom: 28, left: 52 }}
+                  xAxis={[
+                    {
+                      scaleType: "band",
+                      data: trend.map((d) => d.label),
+                      categoryGapRatio: 0.35,
+                      barGapRatio: 0.1,
+                    },
+                  ]}
+                  yAxis={[{ position: "left", width: 40 }]}
+                  series={[
+                    {
+                      data: trend.map((d) => d.amount),
+                      label: "Spend (KES)",
+                      color: HOME.navyDeep,
+                    },
+                  ]}
+                  height={270}
+                  /* Match driver chart: Y flush left, extra bottom room for day labels. */
+                  margin={{ top: 12, right: 8, bottom: 48, left: 0 }}
+                  borderRadius={4}
+                  sx={{
+                    width: "100%",
+                    "& .MuiChartsAxis-directionX .MuiChartsAxis-line": {
+                      stroke: "rgba(11,31,58,0.16)",
+                    },
+                  }}
                 />
               </Box>
             </Card>
@@ -489,19 +502,19 @@ export default function CustomerStatsHome() {
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.75 }}>
               <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem" }}>
-                Recent Shipments
+                Recent completed
               </Typography>
               <Button
                 size="small"
                 onClick={() => navigate("/customer/deliveries")}
                 sx={{ fontWeight: 700, textTransform: "none" }}
               >
-                View all deliveries
+                View all
               </Button>
             </Stack>
             {recent.length === 0 ? (
               <Typography sx={{ color: HOME.inkSoft, fontSize: "0.88rem" }}>
-                No shipments yet. Click <strong>Book a move</strong> to get started.
+                No completed shipments yet. Finish a move and it will show here.
               </Typography>
             ) : (
               <Stack spacing={1.25}>

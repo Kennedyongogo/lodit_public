@@ -22,6 +22,7 @@ import {
   CheckRounded,
   Close,
   DashboardRounded,
+  HistoryRounded,
   HomeRounded,
   LocalShippingRounded,
   LogoutRounded,
@@ -118,6 +119,11 @@ export default function PrivateHeader() {
           label: "Workspace",
           icon: <DashboardRounded />,
           route: "/driver",
+        },
+        {
+          label: "Completed",
+          icon: <HistoryRounded />,
+          route: "/driver/completed",
         },
         {
           label: "Earnings",

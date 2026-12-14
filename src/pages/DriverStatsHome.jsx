@@ -195,14 +195,6 @@ async function apiFetch(path) {
 const kes = (v) =>
   `KES ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
-const DELIVERY_TONE = {
-  assigned: { label: "Assigned", color: "#0369a1" },
-  picked_up: { label: "Picked up", color: "#1d4ed8" },
-  in_transit: { label: "In transit", color: "#1d4ed8" },
-  delivered: { label: "Delivered", color: "#15803d" },
-  failed: { label: "Failed", color: "#b91c1c" },
-};
-
 function KpiCard({ icon, label, value, sub, accent, index = 0 }) {
   return (
     <motion.div
@@ -855,9 +847,11 @@ export default function DriverStatsHome() {
               <Box
                 sx={{
                   width: "100%",
-                  height: { xs: 240, sm: 260 },
+                  height: { xs: 270, sm: 290 },
                   ml: 0,
                   pl: 0,
+                  pb: 1.25,
+                  boxSizing: "border-box",
                 }}
               >
                 <BarChart
@@ -877,9 +871,9 @@ export default function DriverStatsHome() {
                       color: HOME.gold,
                     },
                   ]}
-                  height={250}
-                  /* Y-axis sits on the card’s left edge; bars follow immediately. */
-                  margin={{ top: 12, right: 8, bottom: 28, left: 0 }}
+                  height={270}
+                  /* Extra bottom margin so day labels aren’t clipped by the card. */
+                  margin={{ top: 12, right: 8, bottom: 48, left: 0 }}
                   borderRadius={4}
                   sx={{
                     width: "100%",
@@ -924,7 +918,7 @@ export default function DriverStatsHome() {
             </Card>
           </Box>
 
-          {/* Recent Deliveries */}
+          {/* Recent completed — teaser for Completed jobs page */}
           <Card
             elevation={0}
             sx={{
@@ -937,56 +931,75 @@ export default function DriverStatsHome() {
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.75 }}>
               <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem" }}>
-                Recent Deliveries
+                Recent completed
               </Typography>
-              <Button size="small" onClick={() => navigate("/driver/jobs")} sx={{ fontWeight: 700, textTransform: "none" }}>
-                View all jobs
+              <Button
+                size="small"
+                onClick={() => navigate("/driver/completed")}
+                sx={{ fontWeight: 700, textTransform: "none" }}
+              >
+                View completed jobs
               </Button>
             </Stack>
             {recent.length === 0 ? (
               <Typography sx={{ color: HOME.inkSoft, fontSize: "0.88rem" }}>
-                No deliveries yet. Head to your Workspace to receive job offers.
+                No completed deliveries yet. Finish jobs from Workspace and they will show here with ratings.
               </Typography>
             ) : (
               <Stack spacing={1.25}>
-                {recent.map((d) => {
-                  const tone = DELIVERY_TONE[d.status] || { label: d.status, color: HOME.navyDeep };
-                  return (
-                    <Box
-                      key={d.id}
-                      sx={{
-                        p: 1.5,
-                        borderRadius: 2.5,
-                        bgcolor: "#F4F7FB",
-                        border: "1px solid rgba(11, 31, 58, 0.07)",
-                      }}
-                    >
-                      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
-                        <Typography sx={{ fontWeight: 800, fontSize: "0.86rem", color: HOME.navyDeep }}>
-                          {d.booking_number}
-                        </Typography>
-                        <Typography sx={{ fontWeight: 800, fontSize: "0.88rem", color: HOME.navyDeep }}>
-                          {kes(d.amount)}
-                        </Typography>
-                      </Stack>
-                      <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.3 }} noWrap>
-                        {d.pickup} → {d.dropoff}
+                {recent.map((d) => (
+                  <Box
+                    key={d.id}
+                    sx={{
+                      p: 1.5,
+                      borderRadius: 2.5,
+                      bgcolor: "#F4F7FB",
+                      border: "1px solid rgba(11, 31, 58, 0.07)",
+                    }}
+                  >
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                      <Typography sx={{ fontWeight: 800, fontSize: "0.86rem", color: HOME.navyDeep }}>
+                        {d.booking_number}
                       </Typography>
+                      <Typography sx={{ fontWeight: 800, fontSize: "0.88rem", color: HOME.navyDeep }}>
+                        {kes(d.amount)}
+                      </Typography>
+                    </Stack>
+                    <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.3 }} noWrap>
+                      {d.pickup} → {d.dropoff}
+                    </Typography>
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      justifyContent="space-between"
+                      spacing={1}
+                      sx={{ mt: 0.85 }}
+                    >
                       <Chip
                         size="small"
-                        label={tone.label}
+                        label="Completed"
                         sx={{
-                          mt: 0.85,
                           height: 22,
                           fontSize: "0.7rem",
                           fontWeight: 800,
-                          bgcolor: `${tone.color}18`,
-                          color: tone.color,
+                          bgcolor: "rgba(21,128,61,0.12)",
+                          color: "#15803d",
                         }}
                       />
-                    </Box>
-                  );
-                })}
+                      {d.rating != null ? (
+                        <Typography
+                          sx={{ fontWeight: 800, fontSize: "0.78rem", color: HOME.gold }}
+                        >
+                          ★ {Number(d.rating).toFixed(0)}/5
+                        </Typography>
+                      ) : (
+                        <Typography sx={{ fontSize: "0.74rem", color: HOME.inkSoft, fontWeight: 600 }}>
+                          Not rated yet
+                        </Typography>
+                      )}
+                    </Stack>
+                  </Box>
+                ))}
               </Stack>
             )}
           </Card>

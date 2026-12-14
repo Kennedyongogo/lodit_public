@@ -386,6 +386,16 @@ export default function DriverJobs() {
     }
   };
 
+  const openNotification = async (note) => {
+    await markRead(note);
+    if (note.type === "rating_received") {
+      const bookingId = note.metadata?.booking_id;
+      navigate(
+        bookingId ? `/driver/completed?booking=${bookingId}` : "/driver/completed"
+      );
+    }
+  };
+
   const markAllRead = async () => {
     try {
       const res = await fetch("/api/notifications/read-all", {
@@ -749,16 +759,20 @@ export default function DriverJobs() {
                 return (
                   <Card
                     key={note.id}
-                    onClick={() => markRead(note)}
+                    onClick={() => openNotification(note)}
                     sx={{
-                      cursor: isUnread ? "pointer" : "default",
+                      cursor:
+                        isUnread || note.type === "rating_received" ? "pointer" : "default",
                       p: 2,
                       borderRadius: 3,
                       bgcolor: isUnread ? "rgba(241,90,34,0.06)" : "#fff",
                       border: isUnread ? `1px solid ${HOME.borderGold}` : `1px solid ${HOME.border}`,
                       boxShadow: "none",
                       transition: "background-color 0.15s ease",
-                      "&:hover": isUnread ? { bgcolor: "rgba(241,90,34,0.1)" } : {},
+                      "&:hover":
+                        isUnread || note.type === "rating_received"
+                          ? { bgcolor: "rgba(241,90,34,0.1)" }
+                          : {},
                     }}
                   >
                     <Stack direction="row" spacing={1.5} alignItems="flex-start">
