@@ -50,7 +50,7 @@ const SECTIONS = [
     icon: GavelOutlinedIcon,
     title: "Your rights",
     body:
-      "You can download a copy of your data from My deliveries, record your consent, or request deletion. Deletion requests are reviewed by our team. Some records, such as invoices and payment history, must be kept for tax and audit reasons.",
+      "You can download a copy of your data from Settings, record your consent, or request deletion. Deletion requests are reviewed by our team. Some records, such as invoices and payment history, must be kept for tax and audit reasons.",
   },
   {
     icon: LockOutlinedIcon,

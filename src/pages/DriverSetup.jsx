@@ -3070,65 +3070,36 @@ export default function DriverSetup() {
                   justifyContent="space-between"
                   sx={{ position: "relative", zIndex: 1, width: "100%" }}
                 >
-                  <Stack
-                    direction="row"
-                    spacing={1.5}
-                    alignItems="flex-start"
-                    sx={{ minWidth: 0, flex: 1 }}
-                  >
-                    <Box
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography
                       sx={{
-                        width: 42,
-                        height: 42,
-                        borderRadius: "14px",
-                        flexShrink: 0,
-                        display: "grid",
-                        placeItems: "center",
-                        bgcolor: "rgba(255,255,255,0.12)",
-                        border: "1px solid rgba(255,255,255,0.16)",
-                        color: statusInfo.accent,
+                        fontSize: "0.65rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.14em",
+                        textTransform: "uppercase",
+                        color: "rgba(255,255,255,0.55)",
+                        mb: 0.45,
                       }}
                     >
-                      {verificationStatus === "verified" ? (
-                        <CheckCircleRoundedIcon sx={{ fontSize: 22 }} />
-                      ) : verificationStatus === "rejected" ? (
-                        <CancelRoundedIcon sx={{ fontSize: 22 }} />
-                      ) : (
-                        <HourglassTopRoundedIcon sx={{ fontSize: 22 }} />
-                      )}
-                    </Box>
-
-                    <Box sx={{ minWidth: 0, flex: 1 }}>
-                      <Typography
-                        sx={{
-                          fontSize: "0.65rem",
-                          fontWeight: 800,
-                          letterSpacing: "0.14em",
-                          textTransform: "uppercase",
-                          color: "rgba(255,255,255,0.55)",
-                          mb: 0.45,
-                        }}
-                      >
-                        Account status
-                      </Typography>
-                      <Typography
-                        sx={{
-                          fontFamily: HOME.fontDisplay,
-                          fontWeight: 800,
-                          fontSize: { xs: "1.05rem", md: "1.15rem" },
-                          letterSpacing: "-0.02em",
-                          lineHeight: 1.2,
-                          color: "#fff",
-                        }}
-                      >
-                        {verificationStatus === "verified"
-                          ? "Live ready"
-                          : verificationStatus === "rejected"
-                            ? "Action needed"
-                            : "In review"}
-                      </Typography>
-                    </Box>
-                  </Stack>
+                      Account status
+                    </Typography>
+                    <Typography
+                      sx={{
+                        fontFamily: HOME.fontDisplay,
+                        fontWeight: 800,
+                        fontSize: { xs: "1.05rem", md: "1.15rem" },
+                        letterSpacing: "-0.02em",
+                        lineHeight: 1.2,
+                        color: "#fff",
+                      }}
+                    >
+                      {verificationStatus === "verified"
+                        ? "Live ready"
+                        : verificationStatus === "rejected"
+                          ? "Action needed"
+                          : "In review"}
+                    </Typography>
+                  </Box>
 
                   <Box
                     sx={{

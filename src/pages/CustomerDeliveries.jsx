@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Alert,
@@ -14,7 +13,6 @@ import {
   DialogTitle,
   Divider,
   IconButton,
-  MenuItem,
   Rating,
   Snackbar,
   Stack,
@@ -31,10 +29,7 @@ import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
-import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
-import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
-import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
@@ -145,14 +140,6 @@ function mediaHref(url) {
   if (url.startsWith("/")) return url;
   return `/${url}`;
 }
-
-const DISPUTE_KINDS = [
-  { value: "damage", label: "Damaged goods" },
-  { value: "loss", label: "Lost goods" },
-  { value: "late", label: "Late delivery" },
-  { value: "delivery_issue", label: "Delivery problem" },
-  { value: "other", label: "Something else" },
-];
 
 const BOOKING_LABEL = {
   pending_payment: "Awaiting payment",
@@ -505,18 +492,16 @@ function RateDialog({ booking, onClose, onChanged, onSuccess }) {
 }
 
 function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
-  const [kind, setKind] = useState("damage");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const insured = Boolean(booking.insurance_selected);
   const bookingNo = booking?.booking_number || "your delivery";
-  const kindLabel = DISPUTE_KINDS.find((k) => k.value === kind)?.label || "Issue";
 
   const submit = async () => {
     setError("");
     if (description.trim().length < 10) {
-      setError("Describe what happened (at least 10 characters).");
+      setError("Describe the problem (at least 10 characters).");
       return;
     }
     setBusy(true);
@@ -525,12 +510,11 @@ function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
         method: "POST",
         body: {
           booking_id: booking.id,
-          kind,
           description: description.trim(),
         },
       });
       onChanged?.();
-      onSuccess?.(kindLabel);
+      onSuccess?.();
       onClose();
     } catch (err) {
       setError(err.message);
@@ -614,31 +598,16 @@ function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
           ) : null}
 
           <TextField
-            select
-            label="What happened"
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-            fullWidth
-            size="small"
-            sx={fieldSx}
-          >
-            {DISPUTE_KINDS.map((item) => (
-              <MenuItem key={item.value} value={item.value}>
-                {item.label}
-              </MenuItem>
-            ))}
-          </TextField>
-
-          <TextField
             label="Describe the problem"
-            placeholder="What happened, when, and any details that help us review…"
+            placeholder="What went wrong, when, and any details that help us review…"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             multiline
-            minRows={2}
-            maxRows={4}
+            minRows={3}
+            maxRows={6}
             fullWidth
             size="small"
+            autoFocus
             sx={fieldSx}
           />
 
@@ -653,7 +622,7 @@ function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
               }}
             >
               <Typography sx={{ fontSize: "0.76rem", color: HOME.navyDeep, lineHeight: 1.45 }}>
-                Cargo insurance is on this booking. Damage and loss claims are paid up to the insured value after review.
+                Cargo insurance is on this booking. Eligible claims are paid up to the insured value after review.
               </Typography>
             </Box>
           ) : null}
@@ -1029,12 +998,19 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
               </Stack>
             ))}
             {disputes.map((d) => (
-              <Stack key={d.id} direction="row" spacing={1} alignItems="center">
-                <ReportProblemOutlinedIcon sx={{ fontSize: 16, color: "#b26a00" }} />
+              <Stack key={d.id} direction="row" spacing={1} alignItems="flex-start">
+                <ReportProblemOutlinedIcon sx={{ fontSize: 16, color: "#b26a00", mt: "2px" }} />
                 <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-                  Report: <strong>{DISPUTE_KINDS.find((k) => k.value === d.kind)?.label || d.kind}</strong> ·{" "}
-                  {d.status.replace("_", " ")}
+                  Report · {d.status.replace("_", " ")}
                   {d.approved_amount ? ` · approved ${money(d.approved_amount)}` : ""}
+                  {d.description ? (
+                    <>
+                      <br />
+                      <Box component="span" sx={{ color: HOME.navyDeep }}>
+                        {d.description.length > 120 ? `${d.description.slice(0, 120)}…` : d.description}
+                      </Box>
+                    </>
+                  ) : null}
                 </Typography>
               </Stack>
             ))}
@@ -1092,221 +1068,6 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
             </Box>
           </>
         ) : null}
-      </Box>
-    </Card>
-  );
-}
-
-function DataCard() {
-  const [busy, setBusy] = useState("");
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-
-  const exportData = async () => {
-    setBusy("export");
-    setError("");
-    try {
-      const data = await api("/api/privacy/me/export?no_cache=true");
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "my-lodit-data.json";
-      link.click();
-      URL.revokeObjectURL(url);
-      setNotice("Your data file has been downloaded.");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const consent = async () => {
-    setBusy("consent");
-    setError("");
-    try {
-      await api("/api/privacy/consent", { method: "POST" });
-      setNotice("Thanks. Your privacy consent is recorded.");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const requestDeletion = async () => {
-    if (!window.confirm("Ask LODIT to delete your account? Our team will review and contact you before anything is removed.")) return;
-    setBusy("delete");
-    setError("");
-    try {
-      await api("/api/privacy/delete-request", { method: "POST" });
-      setNotice("Your deletion request was received. Our team will confirm within 30 days.");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy("");
-    }
-  };
-
-  return (
-    <Card
-      sx={{
-        width: "100%",
-        borderRadius: 3.5,
-        bgcolor: "#fff",
-        border: "1px solid rgba(11, 31, 58, 0.09)",
-        boxShadow: "0 10px 30px -12px rgba(11, 31, 58, 0.1)",
-        overflow: "hidden",
-      }}
-    >
-      <Box
-        sx={{
-          px: { xs: 2, sm: 2.5, md: 3 },
-          py: 1.75,
-          bgcolor: HOME.warmWhite,
-          borderBottom: "1px solid rgba(11, 31, 58, 0.07)",
-          display: "flex",
-          alignItems: "center",
-          gap: 1.25,
-        }}
-      >
-        <Box
-          sx={{
-            width: 36,
-            height: 36,
-            borderRadius: 2,
-            display: "grid",
-            placeItems: "center",
-            bgcolor: "rgba(11, 31, 58, 0.08)",
-            color: HOME.navyDeep,
-            flexShrink: 0,
-          }}
-        >
-          <ShieldOutlinedIcon sx={{ fontSize: 20 }} />
-        </Box>
-        <Box>
-          <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", lineHeight: 1.2 }}>
-            Your data & privacy
-          </Typography>
-          <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted }}>
-            Read how we use your information in the{" "}
-            <Box
-              component={RouterLink}
-              to="/privacy"
-              state={{ from: "/customer/deliveries" }}
-              sx={{
-                color: HOME.gold,
-                fontWeight: 700,
-                textDecoration: "none",
-                "&:hover": { textDecoration: "underline" },
-              }}
-            >
-              privacy policy
-            </Box>
-            .
-          </Typography>
-        </Box>
-      </Box>
-
-      <Box sx={{ p: { xs: 2, sm: 2.5, md: 3 } }}>
-        {notice ? (
-          <Alert severity="success" onClose={() => setNotice("")} sx={{ mb: 1.75, borderRadius: 2 }}>
-            {notice}
-          </Alert>
-        ) : null}
-        {error ? (
-          <Alert severity="error" onClose={() => setError("")} sx={{ mb: 1.75, borderRadius: 2 }}>
-            {error}
-          </Alert>
-        ) : null}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
-            gap: 1.25,
-            width: "100%",
-          }}
-        >
-          <Button
-            fullWidth
-            variant="outlined"
-            startIcon={<DownloadRoundedIcon />}
-            disabled={Boolean(busy)}
-            onClick={exportData}
-            sx={{
-              textTransform: "none",
-              fontWeight: 700,
-              fontSize: "0.85rem",
-              borderRadius: 2.5,
-              py: 1.15,
-              px: 2,
-              color: HOME.navyDeep,
-              bgcolor: "rgba(11, 31, 58, 0.04)",
-              borderColor: "rgba(11, 31, 58, 0.2)",
-              transition: "all 0.2s ease",
-              "&:hover": {
-                borderColor: HOME.navy,
-                bgcolor: "rgba(11, 31, 58, 0.09)",
-                transform: "translateY(-1px)",
-              },
-            }}
-          >
-            {busy === "export" ? "Preparing…" : "Download my data"}
-          </Button>
-          <Button
-            fullWidth
-            variant="outlined"
-            startIcon={<CheckCircleOutlineRoundedIcon />}
-            disabled={Boolean(busy)}
-            onClick={consent}
-            sx={{
-              textTransform: "none",
-              fontWeight: 700,
-              fontSize: "0.85rem",
-              borderRadius: 2.5,
-              py: 1.15,
-              px: 2,
-              color: "#15803d",
-              bgcolor: "rgba(22, 163, 74, 0.07)",
-              borderColor: "rgba(22, 163, 74, 0.3)",
-              transition: "all 0.2s ease",
-              "&:hover": {
-                borderColor: "#15803d",
-                bgcolor: "rgba(22, 163, 74, 0.14)",
-                transform: "translateY(-1px)",
-              },
-            }}
-          >
-            I agree to the privacy policy
-          </Button>
-          <Button
-            fullWidth
-            color="error"
-            variant="outlined"
-            startIcon={<DeleteOutlineRoundedIcon />}
-            disabled={Boolean(busy)}
-            onClick={requestDeletion}
-            sx={{
-              textTransform: "none",
-              fontWeight: 700,
-              fontSize: "0.85rem",
-              borderRadius: 2.5,
-              py: 1.15,
-              px: 2,
-              bgcolor: "rgba(198, 40, 40, 0.05)",
-              borderColor: "rgba(198, 40, 40, 0.32)",
-              transition: "all 0.2s ease",
-              "&:hover": {
-                borderColor: "#c62828",
-                bgcolor: "rgba(198, 40, 40, 0.12)",
-                transform: "translateY(-1px)",
-              },
-            }}
-          >
-            Request account deletion
-          </Button>
-        </Box>
       </Box>
     </Card>
   );
@@ -1517,9 +1278,6 @@ export default function CustomerDeliveries() {
           </Stack>
         )}
 
-        <Box sx={{ mt: 2.5, width: "100%" }}>
-          <DataCard />
-        </Box>
       </Box>
 
       {payFor ? (
@@ -1543,10 +1301,10 @@ export default function CustomerDeliveries() {
           booking={disputeFor}
           onClose={() => setDisputeFor(null)}
           onChanged={() => load({ force: true })}
-          onSuccess={(label) =>
+          onSuccess={() =>
             setSnack({
               open: true,
-              message: `Report submitted (${label}). We’ll follow up soon.`,
+              message: "Report submitted. We’ll follow up soon.",
             })
           }
         />

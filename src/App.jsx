@@ -63,6 +63,7 @@ const DriverMap = lazy(() => import("./pages/DriverMap"));
 const DriverJobs = lazy(() => import("./pages/DriverJobs"));
 const DriverCompleted = lazy(() => import("./pages/DriverCompleted"));
 const DriverEarnings = lazy(() => import("./pages/DriverEarnings"));
+const PortalSettings = lazy(() => import("./pages/PortalSettings"));
 const LoditAssistant = lazy(() => import("./components/chat/LoditAssistant"));
 
 function ScrollToTop() {
@@ -90,14 +91,17 @@ function AppLayout() {
     location.pathname === "/driver" ||
     (location.pathname.startsWith("/driver/") && location.pathname !== "/driver/map");
   const isPrivateCustomerRoute = location.pathname.startsWith("/customer/");
+  // Privacy is public content, but signed-in members keep their portal chrome
+  // so opening it from Settings does not feel like a logout.
+  const isPrivacyRoute = location.pathname === "/privacy";
 
   const hideHeader =
     location.pathname === "/login" || location.pathname === "/driver/map";
 
   const showPrivateHeader =
     !hideHeader &&
-    ((isDriverSession && isPrivateDriverRoute) ||
-      (isCustomerSession && isPrivateCustomerRoute));
+    ((isDriverSession && (isPrivateDriverRoute || isPrivacyRoute)) ||
+      (isCustomerSession && (isPrivateCustomerRoute || isPrivacyRoute)));
   const showPublicHeader = !hideHeader && !showPrivateHeader;
 
   // Signed-in customers and drivers get the member assistant. Everyone else
@@ -140,11 +144,13 @@ function AppLayout() {
             <Route path="/customer/map" element={<CustomerMap />} />
             <Route path="/customer/book" element={<CustomerBook />} />
             <Route path="/customer/deliveries" element={<CustomerDeliveries />} />
+            <Route path="/customer/settings" element={<PortalSettings />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/driver/home" element={<DriverStatsHome />} />
             <Route path="/driver" element={<DriverHome />} />
             <Route path="/driver/setup" element={<DriverSetup />} />
             <Route path="/driver/earnings" element={<DriverEarnings />} />
+            <Route path="/driver/settings" element={<PortalSettings />} />
             <Route path="/driver/map" element={<DriverMap />} />
             <Route path="/driver/jobs" element={<DriverJobs />} />
             <Route path="/driver/completed" element={<DriverCompleted />} />

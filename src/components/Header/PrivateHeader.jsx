@@ -29,6 +29,7 @@ import {
   Menu as MenuIcon,
   ReceiptLongRounded,
   RequestQuoteRounded,
+  SettingsRounded,
 } from "@mui/icons-material";
 import { sessionLogout } from "../../utils/sessionLogout";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -106,6 +107,11 @@ export default function PrivateHeader() {
           icon: <ReceiptLongRounded />,
           route: "/customer/deliveries",
         },
+        {
+          label: "Settings",
+          icon: <SettingsRounded />,
+          route: "/customer/settings",
+        },
       ];
     }
     if (isDriver) {
@@ -135,12 +141,18 @@ export default function PrivateHeader() {
           icon: <BuildRounded />,
           route: "/driver/setup",
         },
+        {
+          label: "Settings",
+          icon: <SettingsRounded />,
+          route: "/driver/settings",
+        },
       ];
     }
     return [];
   }, [isCustomer, isDriver]);
 
   const homeRoute = isCustomer ? "/customer/home" : "/driver/home";
+  const settingsRoute = isCustomer ? "/customer/settings" : "/driver/settings";
   const displayName = authUser?.full_name || "Signed in";
   const avatarSrc = authUser?.profile_image_url || "";
   const avatarInitials = initialsFromName(displayName);
@@ -156,6 +168,12 @@ export default function PrivateHeader() {
     setMobileOpen(false);
     setProfileAnchor(null);
     navigate("/login", { replace: true });
+  };
+
+  const goSettings = () => {
+    setProfileAnchor(null);
+    setMobileOpen(false);
+    navigate(settingsRoute);
   };
 
   const go = (route) => {
@@ -398,6 +416,20 @@ export default function PrivateHeader() {
           },
         }}
       >
+        <MenuItem
+          onClick={goSettings}
+          sx={{
+            gap: 1,
+            fontWeight: 700,
+            color: BRAND.navyDeep,
+            py: 1.15,
+            "&:hover": { color: BRAND.gold, bgcolor: "rgba(241,90,34,0.08)" },
+          }}
+        >
+          <SettingsRounded fontSize="small" />
+          Settings
+        </MenuItem>
+        <Divider sx={{ my: 0.5, borderColor: BRAND.surfaceBorder }} />
         <MenuItem
           onClick={handleLogout}
           sx={{
