@@ -331,7 +331,7 @@ export default function Team() {
               Smarter Logistics. A Faster Kenya.
             </Typography>
             <Typography sx={{ color: "rgba(255,255,255,0.82)", maxWidth: 620, mx: "auto", lineHeight: 1.65, mb: 2 }}>
-              Contact us at <b>0704 135317</b> or <b>loditlogistics@gmail.com</b> to start moving goods with a modern, verified logistics network.
+              Contact us at <b>0704 135317</b> or <b>support@loditlogistics.com</b> to start moving goods with a modern, verified logistics network.
             </Typography>
             <HomePrimaryButton endIcon={<ArrowForward />} onClick={() => navigate("/login")}>
               Get started

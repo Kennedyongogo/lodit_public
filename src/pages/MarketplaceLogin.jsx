@@ -12,6 +12,8 @@ import {
   Link,
   Dialog,
   DialogContent,
+  Snackbar,
+  Alert,
   keyframes,
 } from "@mui/material";
 import {
@@ -31,37 +33,16 @@ import {
   TrackChangesOutlined,
   PersonOutlined,
   PhoneOutlined,
+  CheckCircleOutlineRounded,
+  ErrorOutlineRounded,
+  InfoOutlined,
 } from "@mui/icons-material";
-import Swal from "sweetalert2";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 import { saveSession } from "../auth/sessionAuth";
 
 const LOGIN_CIRCLE_LEFT = "/images/services/real/marketplace-booking.jpg";
 const LOGIN_CIRCLE_RIGHT = "/images/services/real/delivery-management.jpg";
 const LOGIN_PANEL_BG = "/images/services/real/enterprise-logistics.jpg";
-
-const loditSwal = Swal.mixin({
-  buttonsStyling: false,
-  reverseButtons: true,
-  focusConfirm: true,
-  customClass: {
-    container: "lodit-swal-container",
-    popup: "lodit-swal-popup",
-    title: "lodit-swal-title",
-    htmlContainer: "lodit-swal-text",
-    confirmButton: "lodit-swal-confirm",
-    cancelButton: "lodit-swal-cancel",
-    icon: "lodit-swal-icon",
-    actions: "lodit-swal-actions",
-    timerProgressBar: "lodit-swal-timer",
-  },
-  showClass: {
-    popup: "lodit-swal-show",
-  },
-  hideClass: {
-    popup: "",
-  },
-});
 
 const fadeUp = keyframes`
   from { opacity: 0; transform: translateY(18px); }
@@ -155,6 +136,16 @@ export default function MarketplaceLogin() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState("");
   const [forgotSentTo, setForgotSentTo] = useState("");
+  const [toast, setToast] = useState({ open: false, message: "", severity: "info" });
+
+  const showToast = (message, severity = "info") => {
+    setToast({ open: true, message, severity });
+  };
+
+  const closeToast = (_, reason) => {
+    if (reason === "clickaway") return;
+    setToast((prev) => ({ ...prev, open: false }));
+  };
 
   useEffect(() => {
     const emailFromQuery = searchParams.get("email");
@@ -183,21 +174,9 @@ export default function MarketplaceLogin() {
       reason = "";
     }
     if (reason === "account_inactive") {
-      void loditSwal.fire({
-        icon: "info",
-        title: "Account inactive",
-        text: "This account is inactive. Contact support if you should have access.",
-        confirmButtonText: "Got it",
-      });
+      showToast("This account is inactive. Contact support if you should have access.", "info");
     } else if (reason === "idle_timeout") {
-      void loditSwal.fire({
-        icon: "info",
-        title: "Signed out",
-        text: "You were signed out after a period of inactivity.",
-        timer: 2200,
-        timerProgressBar: true,
-        showConfirmButton: false,
-      });
+      showToast("Signed out after inactivity.", "info");
     }
   }, []);
 
@@ -237,12 +216,7 @@ export default function MarketplaceLogin() {
   const handleLogin = async (e) => {
     e.preventDefault();
     if (!identifier.trim() || !password) {
-      loditSwal.fire({
-        icon: "warning",
-        title: "Missing details",
-        text: "Enter your email and password.",
-        confirmButtonText: "Try again",
-      });
+      showToast("Enter your email and password.", "warning");
       return;
     }
 
@@ -252,8 +226,8 @@ export default function MarketplaceLogin() {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
-          email: identifier.trim(),
-          password,
+          email: identifier.trim().toLowerCase(),
+          password: password.trim(),
         }),
       });
       const data = await res.json();
@@ -267,29 +241,17 @@ export default function MarketplaceLogin() {
       // session in the same browser (and vice versa). Admin portal is separate.
       saveSession(user, token);
 
-      loditSwal.fire({
-        icon: "success",
-        title: "Welcome",
-        text: `Signed in as ${user.full_name || "user"}`,
-        timer: 1600,
-        timerProgressBar: true,
-        showConfirmButton: false,
-      });
+      showToast(`Welcome back, ${user.full_name || "there"}`, "success");
 
-      if (user.role === "driver") {
-        navigate("/driver/home", { replace: true });
-      } else if (user.role === "customer" || user.role === "admin") {
-        navigate("/customer/home", { replace: true });
-      } else {
-        navigate("/", { replace: true });
-      }
+      const nextPath =
+        user.role === "driver"
+          ? "/driver/home"
+          : user.role === "customer" || user.role === "admin"
+            ? "/customer/home"
+            : "/";
+      window.setTimeout(() => navigate(nextPath, { replace: true }), 700);
     } catch (err) {
-      await loditSwal.fire({
-        icon: "error",
-        title: "Login failed",
-        text: err.message || "Please check your credentials.",
-        confirmButtonText: "Try again",
-      });
+      showToast(err.message || "Please check your credentials.", "error");
     } finally {
       setLoading(false);
     }
@@ -298,12 +260,7 @@ export default function MarketplaceLogin() {
   const handleRegister = async (e) => {
     e.preventDefault();
     if (!fullName.trim() || !identifier.trim() || !password || !phone.trim()) {
-      loditSwal.fire({
-        icon: "warning",
-        title: "Missing details",
-        text: "Enter your full name, email, phone and password.",
-        confirmButtonText: "Try again",
-      });
+      showToast("Enter your full name, email, phone and password.", "warning");
       return;
     }
 
@@ -325,17 +282,12 @@ export default function MarketplaceLogin() {
         throw new Error(data.message || "Registration failed");
       }
 
-      await loditSwal.fire({
-        icon: "success",
-        title: "Registration successful",
-        text:
-          registerAs === "driver"
-            ? "Account created. Sign in, then complete your driver profile."
-            : "Your customer account is ready. Please sign in.",
-        timer: 1800,
-        timerProgressBar: true,
-        showConfirmButton: false,
-      });
+      showToast(
+        registerAs === "driver"
+          ? "Account created. Sign in, then complete your driver profile."
+          : "Account ready — please sign in.",
+        "success"
+      );
 
       navigate(
         `/login?email=${encodeURIComponent(identifier.trim().toLowerCase())}`,
@@ -345,12 +297,7 @@ export default function MarketplaceLogin() {
       setFullName("");
       setPhone("");
     } catch (err) {
-      await loditSwal.fire({
-        icon: "error",
-        title: "Registration failed",
-        text: err.message || "Please try again.",
-        confirmButtonText: "Try again",
-      });
+      showToast(err.message || "Registration failed. Please try again.", "error");
     } finally {
       setLoading(false);
     }
@@ -385,8 +332,9 @@ export default function MarketplaceLogin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      await res.json().catch(() => ({}));
-      setForgotSentTo(email);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success !== false) setForgotSentTo(email);
+      else setForgotError(data.error || data.message || "We couldn't send the password. Try again.");
     } catch {
       setForgotError("Request failed. Please try again later.");
     } finally {
@@ -934,7 +882,7 @@ export default function MarketplaceLogin() {
           >
             Trouble signing in?{" "}
             <Link
-              href="mailto:loditlogistics@gmail.com?subject=LODIT%20login%20help"
+              href="mailto:support@loditlogistics.com?subject=LODIT%20login%20help"
               underline="hover"
               sx={{ color: HOME.green, fontWeight: 700 }}
             >
@@ -1341,7 +1289,7 @@ export default function MarketplaceLogin() {
                   mb: 1,
                 }}
               >
-                Link sent
+                Password sent
               </Typography>
 
               <Typography
@@ -1368,14 +1316,14 @@ export default function MarketplaceLogin() {
                   px: 0.5,
                 }}
               >
-                We sent a secure reset link to{" "}
+                We sent a new temporary password to{" "}
                 <Box
                   component="span"
                   sx={{ fontWeight: 700, color: HOME.navyDeep, wordBreak: "break-all" }}
                 >
                   {forgotSentTo}
                 </Box>
-                . It may take a minute — check spam if you don&apos;t see it.
+                . Use it to sign in, then change it in Settings. Check spam if you don&apos;t see it.
               </Typography>
 
               <Button
@@ -1459,7 +1407,7 @@ export default function MarketplaceLogin() {
                     px: 0.5,
                   }}
                 >
-                  Enter the email on your account and we&apos;ll send a secure link to reset your password.
+                  Enter the email on your account and we&apos;ll email you a new temporary password to sign in with.
                 </Typography>
               </Box>
 
@@ -1546,7 +1494,7 @@ export default function MarketplaceLogin() {
                     },
                   }}
                 >
-                  {forgotLoading ? "Sending…" : "Send reset link"}
+                  {forgotLoading ? "Sending…" : "Send new password"}
                 </Button>
 
                 <Button
@@ -1573,6 +1521,75 @@ export default function MarketplaceLogin() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Snackbar
+        open={toast.open}
+        autoHideDuration={toast.severity === "success" ? 2200 : 3800}
+        onClose={closeToast}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{
+          bottom: { xs: 20, sm: 28 },
+          "& .MuiSnackbarContent-root": { p: 0 },
+        }}
+      >
+        <Alert
+          onClose={closeToast}
+          severity={toast.severity}
+          variant="filled"
+          iconMapping={{
+            success: <CheckCircleOutlineRounded sx={{ fontSize: 18 }} />,
+            error: <ErrorOutlineRounded sx={{ fontSize: 18 }} />,
+            warning: <InfoOutlined sx={{ fontSize: 18 }} />,
+            info: <InfoOutlined sx={{ fontSize: 18 }} />,
+          }}
+          sx={{
+            minWidth: { xs: "min(92vw, 360px)", sm: 340 },
+            maxWidth: 420,
+            alignItems: "center",
+            py: 0.55,
+            px: 1.25,
+            borderRadius: "14px",
+            fontFamily: HOME.fontBody,
+            fontSize: "0.78rem",
+            fontWeight: 650,
+            letterSpacing: "0.01em",
+            lineHeight: 1.35,
+            boxShadow: "0 16px 40px rgba(6, 20, 40, 0.28)",
+            border: "1px solid rgba(255,255,255,0.12)",
+            bgcolor:
+              toast.severity === "success"
+                ? HOME.navyDeep
+                : toast.severity === "error"
+                  ? "#8B1E2D"
+                  : toast.severity === "warning"
+                    ? HOME.gold
+                    : HOME.green,
+            color: "#fff",
+            "& .MuiAlert-icon": {
+              color: toast.severity === "warning" ? "#fff" : HOME.gold,
+              opacity: 0.95,
+              py: 0,
+              mr: 1,
+            },
+            "& .MuiAlert-message": {
+              py: 0.35,
+              pr: 0.5,
+            },
+            "& .MuiAlert-action": {
+              pt: 0,
+              pr: 0.25,
+              alignItems: "center",
+            },
+            "& .MuiIconButton-root": {
+              color: "rgba(255,255,255,0.72)",
+              p: 0.5,
+              "&:hover": { color: "#fff", bgcolor: "rgba(255,255,255,0.08)" },
+            },
+          }}
+        >
+          {toast.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

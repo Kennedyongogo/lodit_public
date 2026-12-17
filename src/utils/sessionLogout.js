@@ -1,8 +1,9 @@
 import { clearSession, getActiveRole, getToken } from "../auth/sessionAuth";
 
 /**
- * Signs the user out through the API so drivers are marked offline and their
- * last GPS point is captured for customer matching.
+ * Signs the user out. Clears the local session immediately so the UI can
+ * redirect without waiting on the network. The API call runs in the background
+ * (keepalive) so drivers are still marked offline / last GPS is captured.
  * Only clears the active role session — the other role stays signed in.
  */
 export async function sessionLogout(role) {
@@ -24,27 +25,26 @@ export async function sessionLogout(role) {
     body = {};
   }
 
-  if (token) {
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-        keepalive: true,
-      });
-    } catch {
-      /* still clear the local session */
-    }
-  }
-
   try {
     if (activeRole === "driver") sessionStorage.removeItem("lodit_last_gps");
   } catch {
     /* ignore */
   }
   clearSession(activeRole);
+
+  if (!token) return;
+
+  // Fire-and-forget: do not block redirect on server round-trip.
+  fetch("/api/auth/logout", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+    keepalive: true,
+  }).catch(() => {
+    /* local session already cleared */
+  });
 }

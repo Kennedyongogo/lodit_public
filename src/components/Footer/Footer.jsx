@@ -223,11 +223,11 @@ export default function Footer() {
               <Stack direction="row" spacing={0.75} alignItems="center">
                 <EmailOutlined sx={{ fontSize: 16, color: HOME.goldMuted }} />
                 <Link
-                  href="mailto:loditlogistics@gmail.com"
+                  href="mailto:support@loditlogistics.com"
                   underline="hover"
                   sx={{ ...bodySx, color: "#fff", fontWeight: 600 }}
                 >
-                  loditlogistics@gmail.com
+                  support@loditlogistics.com
                 </Link>
               </Stack>
             </Stack>
