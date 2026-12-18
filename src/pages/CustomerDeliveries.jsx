@@ -29,10 +29,14 @@ import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import CircularProgress from "@mui/material/CircularProgress";
+import Tooltip from "@mui/material/Tooltip";
 import { HOME } from "../components/Home/homeShared";
 import { DELIVERY_STATUS_LABEL } from "../components/driver/DeliveryActions";
 import { sessionAuthHeaders } from "../auth/sessionAuth";
@@ -172,7 +176,594 @@ async function api(path, { method = "GET", body } = {}) {
   return json.data;
 }
 
-const money = (value, currency = "KES") => `${currency} ${Number(value || 0).toLocaleString()}`;
+async function fetchInvoicePdfBlob(invoice) {
+  const res = await fetch(`/api/invoices/${invoice.id}/pdf`, {
+    headers: {
+      ...sessionAuthHeaders({ json: false }),
+    },
+  });
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new Error(json.message || "Could not load invoice PDF");
+  }
+  return res.blob();
+}
+
+async function downloadInvoicePdf(invoice) {
+  const blob = await fetchInvoicePdfBlob(invoice);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${invoice.invoice_number || "invoice"}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+const money = (value, currency = "KES") =>
+  `${currency} ${Number(value || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+function fmtInvoiceDate(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function buildInvoiceLineItems(detail) {
+  const invoice = detail || {};
+  const booking = invoice.booking || {};
+  const quote = booking.quote || {};
+  const currency = invoice.currency || booking.currency || "KES";
+  const base = Number(quote.base_amount ?? 0);
+  const fee = Number(quote.booking_fee ?? 0);
+  const premium = Number(booking.insurance_premium ?? 0);
+  const breakdown = quote.pricing_breakdown_json || {};
+  const distanceKm =
+    breakdown.distance_km != null
+      ? Number(breakdown.distance_km)
+      : breakdown.trip_distance_km != null
+        ? Number(breakdown.trip_distance_km)
+        : null;
+
+  const items = [
+    {
+      label: "Delivery / transport service",
+      detail:
+        distanceKm != null && Number.isFinite(distanceKm)
+          ? `Quoted trip · ~${distanceKm.toFixed(1)} km`
+          : null,
+      amount: base > 0 ? base : Number(invoice.total || 0) - fee - premium,
+    },
+  ];
+  if (fee > 0) items.push({ label: "Platform booking fee", detail: null, amount: fee });
+  if (booking.insurance_selected && premium > 0) {
+    items.push({
+      label: "Cargo insurance premium",
+      detail: booking.insured_value
+        ? `Cover up to ${money(booking.insured_value, currency)}`
+        : null,
+      amount: premium,
+    });
+  }
+  return items;
+}
+
+/** Mobile-friendly HTML invoice preview (PDF iframes often fail on phones). */
+function InvoiceViewDialog({ invoice, onClose, onDownload }) {
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError("");
+    setDetail(null);
+    api(`/api/invoices/${invoice.id}`)
+      .then((row) => {
+        if (alive) setDetail(row);
+      })
+      .catch((err) => {
+        if (alive) setError(err.message || "Could not open invoice");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [invoice.id]);
+
+  const handleDownload = async () => {
+    if (!onDownload || downloading) return;
+    setDownloading(true);
+    try {
+      await onDownload(invoice);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const currency = detail?.currency || invoice.currency || "KES";
+  const customer = detail?.customer;
+  const booking = detail?.booking;
+  const transport = booking?.quote?.transport_request;
+  const payments = booking?.payments || [];
+  const lineItems = detail ? buildInvoiceLineItems(detail) : [];
+  const paidTotal = payments
+    .filter((p) => p.status === "paid")
+    .reduce((s, p) => s + Number(p.amount || 0), 0);
+  const balance = Math.max(0, Number(detail?.total || invoice.total || 0) - paidTotal);
+  const vatRate = Number(detail?.vat_rate || invoice.vat_rate || 16);
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      fullScreen={fullScreen}
+      fullWidth
+      maxWidth="sm"
+      PaperProps={{
+        sx: {
+          borderRadius: fullScreen ? 0 : 3,
+          overflow: "hidden",
+          height: fullScreen ? "100%" : { sm: "90vh" },
+          maxHeight: fullScreen ? "100%" : 820,
+          m: fullScreen ? 0 : undefined,
+          display: "flex",
+          flexDirection: "column",
+        },
+      }}
+    >
+      <DialogTitle
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+          pr: 1.25,
+          py: 1.35,
+          borderBottom: "1px solid rgba(11, 31, 58, 0.08)",
+          bgcolor: "#fff",
+        }}
+      >
+        <ReceiptLongOutlinedIcon sx={{ color: HOME.gold, fontSize: 22 }} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "0.98rem", lineHeight: 1.2 }}>
+            Invoice {invoice.invoice_number}
+          </Typography>
+          <Typography sx={{ fontSize: "0.72rem", color: HOME.inkMuted }}>
+            {money(invoice.total, invoice.currency)} incl. VAT
+          </Typography>
+        </Box>
+        <Tooltip title="Download PDF">
+          <span>
+            <IconButton
+              size="small"
+              onClick={handleDownload}
+              disabled={downloading}
+              sx={{ color: HOME.navyDeep }}
+            >
+              {downloading ? (
+                <CircularProgress size={18} color="inherit" />
+              ) : (
+                <DownloadRoundedIcon fontSize="small" />
+              )}
+            </IconButton>
+          </span>
+        </Tooltip>
+        <IconButton size="small" onClick={onClose} aria-label="Close">
+          <CloseRoundedIcon fontSize="small" />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent
+        sx={{
+          p: { xs: 1.5, sm: 2 },
+          flex: 1,
+          minHeight: 0,
+          bgcolor: HOME.warmWhite,
+          overflow: "auto",
+          WebkitOverflowScrolling: "touch",
+        }}
+      >
+        {loading ? (
+          <Stack alignItems="center" justifyContent="center" spacing={1.5} sx={{ py: 8 }}>
+            <CircularProgress size={28} sx={{ color: HOME.navyDeep }} />
+            <Typography sx={{ color: HOME.inkMuted, fontSize: "0.85rem" }}>
+              Loading invoice…
+            </Typography>
+          </Stack>
+        ) : error ? (
+          <Alert severity="error" sx={{ borderRadius: 2, mt: 1 }}>
+            {error}
+          </Alert>
+        ) : (
+          <Box
+            sx={{
+              bgcolor: "#fff",
+              borderRadius: 2.5,
+              border: "1px solid rgba(11, 31, 58, 0.08)",
+              overflow: "hidden",
+              boxShadow: "0 10px 28px -16px rgba(11, 31, 58, 0.18)",
+            }}
+          >
+            <Box
+              sx={{
+                px: { xs: 1.75, sm: 2.25 },
+                py: 1.75,
+                background: `linear-gradient(135deg, ${HOME.navyDeep} 0%, ${HOME.navy} 100%)`,
+                color: "#fff",
+                borderBottom: `3px solid ${HOME.gold}`,
+              }}
+            >
+              <Typography sx={{ fontWeight: 800, fontSize: "1.05rem", letterSpacing: "-0.01em" }}>
+                LODIT Logistics
+              </Typography>
+              <Typography sx={{ fontSize: "0.72rem", opacity: 0.78, mt: 0.25 }}>
+                Smarter Logistics. A Faster Kenya.
+              </Typography>
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="flex-end"
+                spacing={1}
+                sx={{ mt: 1.5 }}
+              >
+                <Typography sx={{ fontSize: "0.7rem", opacity: 0.75, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                  Tax invoice
+                </Typography>
+                <Typography sx={{ fontWeight: 800, fontSize: "0.9rem" }}>
+                  {detail.invoice_number}
+                </Typography>
+              </Stack>
+            </Box>
+
+            <Box sx={{ p: { xs: 1.75, sm: 2.25 } }}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                  gap: 1.25,
+                  mb: 1.75,
+                }}
+              >
+                <Box
+                  sx={{
+                    p: 1.25,
+                    borderRadius: 2,
+                    bgcolor: HOME.warmWhite,
+                    border: "1px solid rgba(11, 31, 58, 0.06)",
+                  }}
+                >
+                  <Typography
+                    sx={{
+                      fontSize: "0.65rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: HOME.inkSoft,
+                      mb: 0.5,
+                    }}
+                  >
+                    Bill to
+                  </Typography>
+                  <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "0.9rem" }}>
+                    {customer?.full_name || detail.payload_json?.customer_name || "Customer"}
+                  </Typography>
+                  {customer?.email ? (
+                    <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>{customer.email}</Typography>
+                  ) : null}
+                  {customer?.phone ? (
+                    <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>{customer.phone}</Typography>
+                  ) : null}
+                </Box>
+
+                <Box
+                  sx={{
+                    p: 1.25,
+                    borderRadius: 2,
+                    border: "1px solid rgba(11, 31, 58, 0.08)",
+                  }}
+                >
+                  {[
+                    ["Issued", fmtInvoiceDate(detail.issued_at)],
+                    ["Booking", booking?.booking_number || detail.payload_json?.booking_number || "—"],
+                    ["Status", String(detail.status || "issued").replace(/_/g, " ")],
+                    [
+                      "eTIMS",
+                      detail.etims_reference ||
+                        (detail.etims_status === "simulated" ? "Simulated (test)" : detail.etims_status || "—"),
+                    ],
+                  ].map(([label, value]) => (
+                    <Stack
+                      key={label}
+                      direction="row"
+                      justifyContent="space-between"
+                      spacing={1}
+                      sx={{ py: 0.35 }}
+                    >
+                      <Typography sx={{ fontSize: "0.72rem", color: HOME.inkSoft }}>{label}</Typography>
+                      <Typography
+                        sx={{
+                          fontSize: "0.75rem",
+                          fontWeight: 700,
+                          color: HOME.navyDeep,
+                          textAlign: "right",
+                          textTransform: label === "Status" ? "capitalize" : "none",
+                        }}
+                      >
+                        {value}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Box>
+              </Box>
+
+              {transport?.pickup_address_text || transport?.delivery_address_text ? (
+                <Box
+                  sx={{
+                    mb: 1.75,
+                    p: 1.25,
+                    borderRadius: 2,
+                    border: "1px solid rgba(11, 31, 58, 0.08)",
+                  }}
+                >
+                  <Typography
+                    sx={{
+                      fontSize: "0.65rem",
+                      fontWeight: 800,
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: HOME.inkSoft,
+                      mb: 0.75,
+                    }}
+                  >
+                    Delivery route
+                  </Typography>
+                  <Stack spacing={0.85}>
+                    <Box>
+                      <Typography sx={{ fontSize: "0.65rem", color: HOME.gold, fontWeight: 800 }}>
+                        PICKUP
+                      </Typography>
+                      <Typography sx={{ fontSize: "0.8rem", color: HOME.navyDeep, fontWeight: 650 }}>
+                        {transport.pickup_address_text || "—"}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography sx={{ fontSize: "0.65rem", color: HOME.navyDeep, fontWeight: 800 }}>
+                        DROPOFF
+                      </Typography>
+                      <Typography sx={{ fontSize: "0.8rem", color: HOME.navyDeep, fontWeight: 650 }}>
+                        {transport.delivery_address_text || "—"}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </Box>
+              ) : null}
+
+              <Typography
+                sx={{
+                  fontSize: "0.65rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: HOME.inkSoft,
+                  mb: 0.75,
+                }}
+              >
+                Charges
+              </Typography>
+              <Stack
+                spacing={0}
+                sx={{
+                  mb: 1.5,
+                  borderRadius: 2,
+                  overflow: "hidden",
+                  border: "1px solid rgba(11, 31, 58, 0.08)",
+                }}
+              >
+                {lineItems.map((item, idx) => (
+                  <Stack
+                    key={`${item.label}-${idx}`}
+                    direction="row"
+                    justifyContent="space-between"
+                    spacing={1.5}
+                    sx={{
+                      px: 1.25,
+                      py: 1,
+                      bgcolor: idx % 2 === 0 ? HOME.warmWhite : "#fff",
+                    }}
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography sx={{ fontSize: "0.8rem", fontWeight: 700, color: HOME.navyDeep }}>
+                        {item.label}
+                      </Typography>
+                      {item.detail ? (
+                        <Typography sx={{ fontSize: "0.7rem", color: HOME.inkMuted }}>{item.detail}</Typography>
+                      ) : null}
+                    </Box>
+                    <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: HOME.navyDeep, whiteSpace: "nowrap" }}>
+                      {money(item.amount, currency)}
+                    </Typography>
+                  </Stack>
+                ))}
+              </Stack>
+
+              <Stack spacing={0.55} sx={{ mb: 1.75, alignItems: "flex-end" }}>
+                <Stack direction="row" spacing={2} justifyContent="space-between" sx={{ width: "100%", maxWidth: 280 }}>
+                  <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>Subtotal (ex VAT)</Typography>
+                  <Typography sx={{ fontSize: "0.78rem", fontWeight: 700, color: HOME.navyDeep }}>
+                    {money(detail.subtotal, currency)}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={2} justifyContent="space-between" sx={{ width: "100%", maxWidth: 280 }}>
+                  <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>VAT @ {vatRate}%</Typography>
+                  <Typography sx={{ fontSize: "0.78rem", fontWeight: 700, color: HOME.navyDeep }}>
+                    {money(detail.vat_amount, currency)}
+                  </Typography>
+                </Stack>
+                <Box
+                  sx={{
+                    width: "100%",
+                    maxWidth: 280,
+                    mt: 0.5,
+                    px: 1.25,
+                    py: 1,
+                    borderRadius: 2,
+                    bgcolor: HOME.navyDeep,
+                    color: "#fff",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 1,
+                  }}
+                >
+                  <Typography sx={{ fontSize: "0.82rem", fontWeight: 800 }}>Total due</Typography>
+                  <Typography sx={{ fontSize: "0.9rem", fontWeight: 800 }}>
+                    {money(detail.total, currency)}
+                  </Typography>
+                </Box>
+              </Stack>
+
+              <Typography
+                sx={{
+                  fontSize: "0.65rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: HOME.inkSoft,
+                  mb: 0.75,
+                }}
+              >
+                Payment details
+              </Typography>
+              {payments.length === 0 ? (
+                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mb: 1.5 }}>
+                  No payment recorded yet.
+                </Typography>
+              ) : (
+                <Stack spacing={0.85} sx={{ mb: 1.25 }}>
+                  {payments.map((p) => {
+                    const meta = p.metadata_json || {};
+                    const receipt = meta.receipt || meta.mpesa_receipt;
+                    return (
+                      <Box
+                        key={p.id}
+                        sx={{
+                          p: 1.15,
+                          borderRadius: 2,
+                          border: "1px solid rgba(11, 31, 58, 0.08)",
+                          bgcolor: HOME.warmWhite,
+                        }}
+                      >
+                        <Stack direction="row" justifyContent="space-between" spacing={1} alignItems="flex-start">
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography sx={{ fontSize: "0.78rem", fontWeight: 800, color: HOME.navyDeep }}>
+                              {String(p.provider || "mpesa").toUpperCase()} · {String(p.status || "").toUpperCase()}
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.7rem", color: HOME.inkMuted, wordBreak: "break-all" }}>
+                              {p.provider_reference || "—"}
+                              {receipt ? ` · Rcpt ${receipt}` : ""}
+                              {meta.phone ? ` · ${meta.phone}` : ""}
+                            </Typography>
+                            <Typography sx={{ fontSize: "0.68rem", color: HOME.inkSoft, mt: 0.2 }}>
+                              {fmtInvoiceDate(p.paid_at || p.created_at)}
+                            </Typography>
+                          </Box>
+                          <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: HOME.navyDeep, whiteSpace: "nowrap" }}>
+                            {money(p.amount, p.currency || currency)}
+                          </Typography>
+                        </Stack>
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              )}
+
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 1.5,
+                  p: 1.15,
+                  borderRadius: 2,
+                  bgcolor: "rgba(21, 128, 61, 0.08)",
+                  border: "1px solid rgba(21, 128, 61, 0.18)",
+                  mb: 1.5,
+                }}
+              >
+                <Box>
+                  <Typography sx={{ fontSize: "0.65rem", fontWeight: 800, color: "#15803d", textTransform: "uppercase" }}>
+                    Amount paid
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.95rem", fontWeight: 800, color: "#15803d" }}>
+                    {money(paidTotal, currency)}
+                  </Typography>
+                </Box>
+                <Box sx={{ textAlign: "right" }}>
+                  <Typography sx={{ fontSize: "0.65rem", fontWeight: 800, color: HOME.inkSoft, textTransform: "uppercase" }}>
+                    Balance
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.95rem", fontWeight: 800, color: HOME.navyDeep }}>
+                    {money(balance, currency)}
+                  </Typography>
+                </Box>
+              </Box>
+
+              <Typography sx={{ fontSize: "0.68rem", color: HOME.inkSoft, lineHeight: 1.45 }}>
+                Amounts are VAT-inclusive at {vatRate}%. Tax invoice issued by LODIT Logistics.
+              </Typography>
+            </Box>
+          </Box>
+        )}
+      </DialogContent>
+
+      <DialogActions
+        sx={{
+          px: 2,
+          py: 1.25,
+          borderTop: "1px solid rgba(11, 31, 58, 0.08)",
+          bgcolor: "#fff",
+          gap: 1,
+        }}
+      >
+        <Button onClick={onClose} sx={{ textTransform: "none", fontWeight: 700, color: HOME.inkMuted }}>
+          Close
+        </Button>
+        <Button
+          variant="contained"
+          startIcon={
+            downloading ? <CircularProgress size={14} color="inherit" /> : <DownloadRoundedIcon />
+          }
+          disabled={downloading}
+          onClick={handleDownload}
+          sx={{
+            textTransform: "none",
+            fontWeight: 800,
+            borderRadius: 2,
+            bgcolor: HOME.navyDeep,
+            "&:hover": { bgcolor: HOME.navy },
+          }}
+        >
+          {downloading ? "Preparing…" : "Download PDF"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
 
 function Chipped({ label, color }) {
   return (
@@ -677,9 +1268,19 @@ function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
   );
 }
 
-function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute }) {
+function BookingCard({
+  booking,
+  trackingItem,
+  invoices,
+  onPay,
+  onRate,
+  onDispute,
+  onDownloadInvoice,
+  onViewInvoice,
+}) {
   const theme = useTheme();
   const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
+  const [pdfBusyId, setPdfBusyId] = useState(null);
   const transport = booking.quote?.transport_request;
   const payments = booking.payments || [];
   const paid = payments.some((p) => p.status === "paid");
@@ -696,6 +1297,16 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
   const showRate = booking.status === "completed" && !hasReview;
   const showDispute = Boolean(delivery || booking.status === "completed");
   const showActions = showPay || showRate || showDispute;
+
+  const handleDownloadPdf = async (inv) => {
+    if (!onDownloadInvoice || pdfBusyId) return;
+    setPdfBusyId(inv.id);
+    try {
+      await onDownloadInvoice(inv);
+    } finally {
+      setPdfBusyId(null);
+    }
+  };
 
   return (
     <Card
@@ -988,32 +1599,143 @@ function BookingCard({ booking, trackingItem, invoices, onPay, onRate, onDispute
             }}
           >
             {bookingInvoices.map((inv) => (
-              <Stack key={inv.id} direction="row" spacing={1} alignItems="center">
-                <ReceiptLongOutlinedIcon sx={{ fontSize: 16, color: HOME.inkSoft }} />
-                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-                  Invoice <strong>{inv.invoice_number}</strong>: {money(inv.total, inv.currency)} incl. VAT{" "}
-                  {money(inv.vat_amount, inv.currency)} · eTIMS{" "}
-                  {inv.etims_status === "simulated" ? "(test)" : inv.etims_status}
-                </Typography>
+              <Stack
+                key={inv.id}
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1}
+                alignItems={{ xs: "stretch", sm: "center" }}
+                justifyContent="space-between"
+              >
+                <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ flex: 1, minWidth: 0 }}>
+                  <ReceiptLongOutlinedIcon sx={{ fontSize: 16, color: HOME.inkSoft, mt: "2px" }} />
+                  <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+                    Invoice <strong>{inv.invoice_number}</strong>: {money(inv.total, inv.currency)} incl.
+                    VAT {money(inv.vat_amount, inv.currency)} · eTIMS{" "}
+                    {inv.etims_status === "simulated" ? "(test)" : inv.etims_status}
+                  </Typography>
+                </Stack>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  alignItems="center"
+                  sx={{
+                    alignSelf: { xs: "flex-start", sm: "center" },
+                    ml: { xs: 3.25, sm: 0 },
+                  }}
+                >
+                  <Tooltip title="View invoice">
+                    <IconButton
+                      size="small"
+                      onClick={() => onViewInvoice?.(inv)}
+                      aria-label="View invoice"
+                      sx={{
+                        border: "1px solid rgba(11, 31, 58, 0.18)",
+                        borderRadius: 2,
+                        color: HOME.navyDeep,
+                        width: 32,
+                        height: 32,
+                        "&:hover": {
+                          borderColor: HOME.gold,
+                          bgcolor: "rgba(241, 90, 34, 0.06)",
+                        },
+                      }}
+                    >
+                      <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
+                    </IconButton>
+                  </Tooltip>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={
+                      pdfBusyId === inv.id ? (
+                        <CircularProgress size={14} color="inherit" />
+                      ) : (
+                        <DownloadRoundedIcon sx={{ fontSize: 16 }} />
+                      )
+                    }
+                    disabled={pdfBusyId === inv.id}
+                    onClick={() => handleDownloadPdf(inv)}
+                    sx={{
+                      textTransform: "none",
+                      fontWeight: 750,
+                      fontSize: "0.75rem",
+                      borderRadius: 2,
+                      borderColor: "rgba(11, 31, 58, 0.18)",
+                      color: HOME.navyDeep,
+                      px: 1.25,
+                      py: 0.35,
+                      "&:hover": {
+                        borderColor: HOME.gold,
+                        bgcolor: "rgba(241, 90, 34, 0.06)",
+                      },
+                    }}
+                  >
+                    {pdfBusyId === inv.id ? "Preparing…" : "Download PDF"}
+                  </Button>
+                </Stack>
               </Stack>
             ))}
-            {disputes.map((d) => (
-              <Stack key={d.id} direction="row" spacing={1} alignItems="flex-start">
-                <ReportProblemOutlinedIcon sx={{ fontSize: 16, color: "#b26a00", mt: "2px" }} />
-                <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-                  Report · {d.status.replace("_", " ")}
-                  {d.approved_amount ? ` · approved ${money(d.approved_amount)}` : ""}
-                  {d.description ? (
-                    <>
-                      <br />
-                      <Box component="span" sx={{ color: HOME.navyDeep }}>
-                        {d.description.length > 120 ? `${d.description.slice(0, 120)}…` : d.description}
-                      </Box>
-                    </>
+            {disputes.map((d) => {
+              const statusLabel = String(d.status || "").replace(/_/g, " ");
+              const closed =
+                d.status === "resolved" || d.status === "rejected" || d.status === "approved";
+              const supportMessage = String(d.resolution_notes || "").trim();
+              return (
+                <Stack key={d.id} spacing={0.6}>
+                  <Stack direction="row" spacing={1} alignItems="flex-start">
+                    <ReportProblemOutlinedIcon sx={{ fontSize: 16, color: "#b26a00", mt: "2px" }} />
+                    <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
+                      Report · {statusLabel}
+                      {d.approved_amount ? ` · approved ${money(d.approved_amount)}` : ""}
+                      {d.description ? (
+                        <>
+                          <br />
+                          <Box component="span" sx={{ color: HOME.navyDeep }}>
+                            {d.description.length > 120
+                              ? `${d.description.slice(0, 120)}…`
+                              : d.description}
+                          </Box>
+                        </>
+                      ) : null}
+                    </Typography>
+                  </Stack>
+                  {closed && supportMessage ? (
+                    <Box
+                      sx={{
+                        ml: 3.25,
+                        p: 1.1,
+                        borderRadius: 1.5,
+                        bgcolor: "rgba(241, 90, 34, 0.06)",
+                        border: "1px solid rgba(241, 90, 34, 0.18)",
+                      }}
+                    >
+                      <Typography
+                        sx={{
+                          fontSize: "0.68rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                          color: HOME.gold,
+                          mb: 0.35,
+                        }}
+                      >
+                        Message from LODIT support
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontSize: "0.8rem",
+                          color: HOME.navyDeep,
+                          lineHeight: 1.5,
+                          whiteSpace: "pre-wrap",
+                        }}
+                      >
+                        {supportMessage}
+                      </Typography>
+                    </Box>
                   ) : null}
-                </Typography>
-              </Stack>
-            ))}
+                </Stack>
+              );
+            })}
           </Stack>
         ) : null}
 
@@ -1082,7 +1804,25 @@ export default function CustomerDeliveries() {
   const [payFor, setPayFor] = useState(null);
   const [rateFor, setRateFor] = useState(null);
   const [disputeFor, setDisputeFor] = useState(null);
-  const [snack, setSnack] = useState({ open: false, message: "" });
+  const [viewInvoice, setViewInvoice] = useState(null);
+  const [snack, setSnack] = useState({ open: false, message: "", severity: "success" });
+
+  const handleDownloadInvoice = useCallback(async (inv) => {
+    try {
+      await downloadInvoicePdf(inv);
+      setSnack({
+        open: true,
+        severity: "success",
+        message: `Invoice ${inv.invoice_number} downloaded.`,
+      });
+    } catch (err) {
+      setSnack({
+        open: true,
+        severity: "error",
+        message: err.message || "Could not download invoice PDF",
+      });
+    }
+  }, []);
 
   const load = useCallback(async ({ force = false } = {}) => {
     const bust = force ? "?no_cache=true" : "";
@@ -1273,12 +2013,22 @@ export default function CustomerDeliveries() {
                 onPay={setPayFor}
                 onRate={setRateFor}
                 onDispute={setDisputeFor}
+                onDownloadInvoice={handleDownloadInvoice}
+                onViewInvoice={setViewInvoice}
               />
             ))}
           </Stack>
         )}
 
       </Box>
+
+      {viewInvoice ? (
+        <InvoiceViewDialog
+          invoice={viewInvoice}
+          onClose={() => setViewInvoice(null)}
+          onDownload={handleDownloadInvoice}
+        />
+      ) : null}
 
       {payFor ? (
         <PayDialog booking={payFor} onClose={() => setPayFor(null)} onChanged={() => load({ force: true })} />
@@ -1291,6 +2041,7 @@ export default function CustomerDeliveries() {
           onSuccess={(stars) =>
             setSnack({
               open: true,
+              severity: "success",
               message: `Thanks — your ${stars}-star rating was submitted.`,
             })
           }
@@ -1304,6 +2055,7 @@ export default function CustomerDeliveries() {
           onSuccess={() =>
             setSnack({
               open: true,
+              severity: "success",
               message: "Report submitted. We’ll follow up soon.",
             })
           }
@@ -1318,16 +2070,24 @@ export default function CustomerDeliveries() {
       >
         <Alert
           onClose={() => setSnack((s) => ({ ...s, open: false }))}
-          severity="success"
+          severity={snack.severity || "success"}
           variant="filled"
-          icon={<CheckCircleOutlineRoundedIcon fontSize="inherit" />}
+          icon={
+            snack.severity === "error" ? undefined : (
+              <CheckCircleOutlineRoundedIcon fontSize="inherit" />
+            )
+          }
           sx={{
             width: "100%",
             borderRadius: 2.5,
             fontWeight: 700,
-            bgcolor: HOME.navyDeep,
-            color: "#fff",
-            "& .MuiAlert-icon": { color: HOME.gold },
+            ...(snack.severity === "error"
+              ? {}
+              : {
+                  bgcolor: HOME.navyDeep,
+                  color: "#fff",
+                  "& .MuiAlert-icon": { color: HOME.gold },
+                }),
           }}
         >
           {snack.message}
