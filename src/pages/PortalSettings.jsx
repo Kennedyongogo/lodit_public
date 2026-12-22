@@ -587,7 +587,7 @@ export default function PortalSettings() {
   const canEditProfile =
     sessionUser?.role === "customer" || sessionUser?.role === "driver";
   const theme = useTheme();
-  const showAllPanels = useMediaQuery("(min-width:600px)");
+  const sideBySide = useMediaQuery(theme.breakpoints.up("md"));
 
   const [form, setForm] = useState({
     full_name: sessionUser?.full_name || "",
@@ -605,7 +605,6 @@ export default function PortalSettings() {
   );
   const [savedPreview, setSavedPreview] = useState(sessionUser?.profile_image_url || "");
   const [profileBusy, setProfileBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState(canEditProfile ? "profile" : "security");
   const [photoDragging, setPhotoDragging] = useState(false);
   const photoInputRef = useRef(null);
 
@@ -963,12 +962,12 @@ export default function PortalSettings() {
         width: "100%",
         maxWidth: "100%",
         minWidth: 0,
-        height: { xs: "auto", md: "calc(100dvh - 72px)" },
-        minHeight: { xs: "100%", md: "calc(100dvh - 72px)" },
-        maxHeight: { md: "calc(100dvh - 72px)" },
+        height: sideBySide ? "calc(100dvh - 72px)" : "auto",
+        minHeight: sideBySide ? "calc(100dvh - 72px)" : "100%",
+        maxHeight: sideBySide ? "calc(100dvh - 72px)" : "none",
         mx: 0,
         overflowX: "hidden",
-        overflowY: { xs: "visible", md: "hidden" },
+        overflowY: sideBySide ? "hidden" : "auto",
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
@@ -993,99 +992,29 @@ export default function PortalSettings() {
           boxSizing: "border-box",
           px: { xs: 1.25, sm: 1.25 },
           py: { xs: 1.25, sm: 1.15 },
-          pb: { sm: 1.25 },
-          overflow: { md: "hidden" },
+          pb: { xs: 10, sm: 1.25 },
+          overflow: sideBySide ? "hidden" : "visible",
         }}
       >
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{
-            display: showAllPanels ? "none" : "flex",
-            overflowX: "auto",
-            pb: 0.25,
-            flexShrink: 0,
-          }}
-        >
-          {[
-            canEditProfile
-              ? { id: "profile", label: "Profile", hint: "Photo and contact", icon: <PersonRoundedIcon /> }
-              : null,
-            { id: "security", label: "Security", hint: "Password", icon: <LockRoundedIcon /> },
-            { id: "privacy", label: "Privacy", hint: "Your data", icon: <ShieldOutlinedIcon /> },
-          ]
-            .filter(Boolean)
-            .map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
-                <Button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  startIcon={tab.icon}
-                  sx={{
-                    flex: { xs: "0 0 auto", sm: 1 },
-                    justifyContent: "flex-start",
-                    textTransform: "none",
-                    borderRadius: "14px",
-                    px: 1.5,
-                    py: { xs: 1.05, md: 0.8 },
-                    minWidth: 132,
-                    bgcolor: selected ? HOME.navyDeep : "#fff",
-                    color: selected ? "#fff" : HOME.navyDeep,
-                    border: `1px solid ${selected ? HOME.navyDeep : HOME.border}`,
-                    boxShadow: selected ? "0 10px 22px rgba(7,20,38,0.16)" : "none",
-                    "&:hover": {
-                      bgcolor: selected ? HOME.navy : "rgba(241,90,34,0.08)",
-                      borderColor: selected ? HOME.navy : "rgba(241,90,34,0.35)",
-                    },
-                  }}
-                >
-                  <Box sx={{ textAlign: "left", minWidth: 0 }}>
-                    <Typography
-                      sx={{
-                        fontWeight: 800,
-                        fontSize: "0.88rem",
-                        lineHeight: 1.15,
-                        color: selected ? "#fff" : HOME.navyDeep,
-                      }}
-                    >
-                      {tab.label}
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontSize: "0.68rem",
-                        color: selected ? "rgba(255,255,255,0.78)" : HOME.inkMuted,
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      {tab.id === "profile" && profileDirty ? "Unsaved changes" : tab.hint}
-                    </Typography>
-                  </Box>
-                </Button>
-              );
-            })}
-        </Stack>
-
         <Box
           sx={{
-            flex: { md: 1 },
-            minHeight: { md: 0 },
-            display: showAllPanels ? "grid" : "flex",
-            gridTemplateColumns: showAllPanels
+            flex: sideBySide ? 1 : "none",
+            minHeight: sideBySide ? 0 : "auto",
+            display: "grid",
+            gridTemplateColumns: sideBySide
               ? canEditProfile
                 ? "repeat(3, minmax(0, 1fr))"
                 : "repeat(2, minmax(0, 1fr))"
-              : undefined,
-            gridAutoRows: showAllPanels ? "1fr" : undefined,
+              : "1fr",
+            gridAutoRows: sideBySide ? "1fr" : "auto",
             alignItems: "stretch",
             justifyItems: "stretch",
-            flexDirection: "column",
-            gap: showAllPanels ? 1 : 0,
+            gap: sideBySide ? 1 : 1.25,
             width: "100%",
-            overflow: { md: "hidden" },
+            overflow: sideBySide ? "hidden" : "visible",
           }}
         >
-        {canEditProfile && (showAllPanels || activeTab === "profile") ? (
+        {canEditProfile ? (
           <SettingsSection
             key="profile"
             delay={0}
@@ -1160,7 +1089,7 @@ export default function PortalSettings() {
                 }}
               >
               <Stack
-                direction={showAllPanels ? "column" : { xs: "column", sm: "row" }}
+                direction={sideBySide ? "column" : { xs: "column", sm: "row" }}
                 spacing={1.25}
                 alignItems={{ xs: "center", sm: "center" }}
               >
@@ -1232,7 +1161,7 @@ export default function PortalSettings() {
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: showAllPanels ? "1fr" : { xs: "1fr", sm: "1fr 1fr" },
+                  gridTemplateColumns: sideBySide ? "1fr" : { xs: "1fr", sm: "1fr 1fr" },
                   alignContent: "space-evenly",
                   gap: 1.5,
                   flex: 1,
@@ -1246,13 +1175,13 @@ export default function PortalSettings() {
                   fullWidth
                   required
                   InputProps={{
-                    startAdornment: showAllPanels ? undefined : (
+                    startAdornment: sideBySide ? undefined : (
                       <InputAdornment position="start">
                         <PersonRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
                     ),
                   }}
-                  sx={{ ...fieldSx, gridColumn: showAllPanels ? "1" : { xs: "1", sm: "1 / -1" } }}
+                  sx={{ ...fieldSx, gridColumn: sideBySide ? "1" : { xs: "1", sm: "1 / -1" } }}
                 />
                 <TextField
                   label="Email address"
@@ -1262,7 +1191,7 @@ export default function PortalSettings() {
                   fullWidth
                   required
                   InputProps={{
-                    startAdornment: showAllPanels ? undefined : (
+                    startAdornment: sideBySide ? undefined : (
                       <InputAdornment position="start">
                         <EmailRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
@@ -1276,7 +1205,7 @@ export default function PortalSettings() {
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   fullWidth
                   InputProps={{
-                    startAdornment: showAllPanels ? undefined : (
+                    startAdornment: sideBySide ? undefined : (
                       <InputAdornment position="start">
                         <PhoneRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
@@ -1289,7 +1218,6 @@ export default function PortalSettings() {
           </SettingsSection>
         ) : null}
 
-        {showAllPanels || activeTab === "security" ? (
         <SettingsSection
           key="security"
           delay={0}
@@ -1384,30 +1312,30 @@ export default function PortalSettings() {
                   }}
                 />
                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.65 }}>
-                  <PasswordCriterion met={passwordCriteria.length} label={showAllPanels ? "8+" : "8+ chars"} />
-                  <PasswordCriterion met={passwordCriteria.uppercase} label={showAllPanels ? "Upper" : "Uppercase"} />
-                  <PasswordCriterion met={passwordCriteria.lowercase} label={showAllPanels ? "Lower" : "Lowercase"} />
+                  <PasswordCriterion met={passwordCriteria.length} label={sideBySide ? "8+" : "8+ chars"} />
+                  <PasswordCriterion met={passwordCriteria.uppercase} label={sideBySide ? "Upper" : "Uppercase"} />
+                  <PasswordCriterion met={passwordCriteria.lowercase} label={sideBySide ? "Lower" : "Lowercase"} />
                   <PasswordCriterion met={passwordCriteria.digit} label="Digit" />
-                  <PasswordCriterion met={passwordCriteria.special} label={showAllPanels ? "Symbol" : "Special"} />
+                  <PasswordCriterion met={passwordCriteria.special} label={sideBySide ? "Symbol" : "Special"} />
                 </Box>
               </Box>
 
               {[
                 {
                   key: "oldPassword",
-                  label: showAllPanels ? "Current" : "Current password",
+                  label: sideBySide ? "Current" : "Current password",
                   value: oldPassword,
                   setter: setOldPassword,
                 },
                 {
                   key: "newPassword",
-                  label: showAllPanels ? "New" : "New password",
+                  label: sideBySide ? "New" : "New password",
                   value: newPassword,
                   setter: setNewPassword,
                 },
                 {
                   key: "confirmPassword",
-                  label: showAllPanels ? "Confirm" : "Confirm password",
+                  label: sideBySide ? "Confirm" : "Confirm password",
                   value: confirmPassword,
                   setter: setConfirmPassword,
                 },
@@ -1421,7 +1349,7 @@ export default function PortalSettings() {
                   fullWidth
                   required
                   InputProps={{
-                    startAdornment: showAllPanels ? undefined : (
+                    startAdornment: sideBySide ? undefined : (
                       <InputAdornment position="start">
                         <LockRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
@@ -1482,18 +1410,15 @@ export default function PortalSettings() {
             </Stack>
           </Box>
         </SettingsSection>
-        ) : null}
 
-        {showAllPanels || activeTab === "privacy" ? (
-          <Box sx={{ minWidth: 0, minHeight: 0, width: "100%", height: showAllPanels ? "100%" : "auto", display: "flex" }}>
+          <Box sx={{ minWidth: 0, minHeight: 0, width: "100%", height: sideBySide ? "100%" : "auto", display: "flex" }}>
             <PrivacyDataCard
               privacyFrom={isCustomer ? "/customer/settings" : "/driver/settings"}
               delay={0}
-              stacked={showAllPanels}
+              stacked={sideBySide}
               band={false}
             />
           </Box>
-        ) : null}
         </Box>
       </Stack>
     </Box>
