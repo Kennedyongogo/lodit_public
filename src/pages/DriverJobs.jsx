@@ -190,7 +190,7 @@ function WaitingOffersCard({ onOpenMap }) {
               color: "#2e7d32",
             }}
           >
-            Listening for nearby jobs
+            Waiting for customer bookings
           </Typography>
         </Stack>
 
@@ -206,7 +206,7 @@ function WaitingOffersCard({ onOpenMap }) {
           No open offers right now
         </Typography>
         <Typography sx={{ color: HOME.inkMuted, fontSize: "0.9rem", maxWidth: 420, mx: "auto", mb: 2.25 }}>
-          You'll be alerted here with a chime the moment a new delivery matches your vehicle. Stay ready to accept first!
+          You'll be alerted here with a chime when a customer books you for a pickup.
         </Typography>
 
         <Button
@@ -480,9 +480,6 @@ export default function DriverJobs() {
               }}
             >
               Job offers & notifications
-            </Typography>
-            <Typography sx={{ color: "rgba(255,255,255,0.78)", fontSize: "0.92rem", mt: 0.75, maxWidth: 620 }}>
-              Any verified driver on the LODIT network can accept. First to accept gets the job.
             </Typography>
           </Box>
 

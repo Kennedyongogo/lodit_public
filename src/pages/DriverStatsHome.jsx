@@ -15,11 +15,9 @@ import {
 } from "@mui/material";
 import { BarChart } from "@mui/x-charts/BarChart";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
-import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
-import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import MapRoundedIcon from "@mui/icons-material/MapRounded";
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
@@ -29,6 +27,9 @@ import WorkRoundedIcon from "@mui/icons-material/WorkRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import HourglassTopRoundedIcon from "@mui/icons-material/HourglassTopRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import RouteRoundedIcon from "@mui/icons-material/RouteRounded";
+import TrendingDownRoundedIcon from "@mui/icons-material/TrendingDownRounded";
+import NotificationsOffRoundedIcon from "@mui/icons-material/NotificationsOffRounded";
 import { HOME } from "../components/Home/homeShared";
 import { sessionAuthHeaders, getUser, updateStoredUser } from "../auth/sessionAuth";
 
@@ -194,6 +195,16 @@ async function apiFetch(path) {
 
 const kes = (v) =>
   `KES ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+
+const kmLabel = (v) =>
+  `${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} km`;
+
+function weekDeltaText(current, previous, deltaPct) {
+  if (!previous && current) return "Up from zero last week";
+  if (!previous && !current) return "Same as last week";
+  if (deltaPct == null || deltaPct === 0) return "Same as last week";
+  return `${deltaPct > 0 ? "Up" : "Down"} ${Math.abs(deltaPct)}% from last week`;
+}
 
 function KpiCard({ icon, label, value, sub, accent, index = 0 }) {
   return (
@@ -397,6 +408,14 @@ export default function DriverStatsHome() {
   const verifiedDone = guide.tone === "ready";
   const trend = data?.daily_trend || [];
   const warnings = data?.compliance_warnings || [];
+  const analysis = data?.analysis || {};
+  const week = analysis.week || {};
+  const distance = analysis.distance || {};
+  const offers = analysis.offers || {};
+  const services = analysis.services || [];
+  const activeJob = analysis.active_job || null;
+  const serviceMax = Math.max(...services.map((row) => Number(row.share_kes || 0)), 1);
+  const offerMax = Math.max(Number(offers.received || 0), 1);
   const recent = data?.recent_deliveries || [];
   const warningKey = complianceFingerprint(warnings);
 
@@ -770,34 +789,50 @@ export default function DriverStatsHome() {
             <KpiCard
               index={0}
               icon={<PaymentsRoundedIcon fontSize="small" />}
-              label="Total Earnings"
+              label="Your share"
               value={kes(kpis.earnings_all_kes)}
-              sub={`This month: ${kes(kpis.earnings_month_kes)} · Today: ${kes(kpis.earnings_today_kes)}`}
+              sub={`After commission · This month: ${kes(kpis.earnings_month_kes)} · Today: ${kes(kpis.earnings_today_kes)}`}
               accent="#16A34A"
             />
             <KpiCard
               index={1}
-              icon={<TrendingUpRoundedIcon fontSize="small" />}
-              label="This Week"
-              value={kes(kpis.earnings_week_kes)}
-              sub="From completed deliveries in the last 7 days"
+              icon={
+                Number(week.share_delta_pct) < 0 ? (
+                  <TrendingDownRoundedIcon fontSize="small" />
+                ) : (
+                  <TrendingUpRoundedIcon fontSize="small" />
+                )
+              }
+              label="Week change"
+              value={
+                !week.prev_share_kes && week.share_kes
+                  ? "Up from zero"
+                  : week.share_delta_pct == null || week.share_delta_pct === 0
+                    ? "Same"
+                    : `${week.share_delta_pct > 0 ? "Up" : "Down"} ${Math.abs(week.share_delta_pct)}%`
+              }
+              sub={`${week.trips ?? 0} trips · ${kmLabel(week.km)} this week`}
               accent={HOME.gold}
             />
             <KpiCard
               index={2}
+              icon={<RouteRoundedIcon fontSize="small" />}
+              label="Kilometres"
+              value={kmLabel(distance.completed_km)}
+              sub={
+                distance.completed_km
+                  ? `${kes(distance.pay_per_km_kes)} per km · Avg trip ${kmLabel(distance.avg_trip_km)}`
+                  : "Completed trip distance"
+              }
+              accent="#0F766E"
+            />
+            <KpiCard
+              index={3}
               icon={<CheckCircleRoundedIcon fontSize="small" />}
               label="Completed Deliveries"
               value={kpis.completed_deliveries ?? 0}
               sub={`${kpis.active_deliveries ?? 0} active · ${kpis.failed_deliveries ?? 0} failed`}
               accent={HOME.navyDeep}
-            />
-            <KpiCard
-              index={3}
-              icon={<WorkHistoryRoundedIcon fontSize="small" />}
-              label="Offer Acceptance Rate"
-              value={`${kpis.acceptance_rate_pct ?? 100}%`}
-              sub="Accepted vs declined job offers"
-              accent="#2563EB"
             />
             <KpiCard
               index={4}
@@ -809,13 +844,64 @@ export default function DriverStatsHome() {
             />
             <KpiCard
               index={5}
-              icon={<LocalShippingRoundedIcon fontSize="small" />}
-              label="Active Jobs"
-              value={kpis.active_deliveries ?? 0}
-              sub="Tap Open Workspace or Live Map to manage"
+              icon={<NotificationsOffRoundedIcon fontSize="small" />}
+              label="Missed offers"
+              value={offers.missed ?? 0}
+              sub={`${offers.received ?? 0} received · ${offers.accepted ?? 0} accepted`}
               accent="#7C3AED"
             />
           </Box>
+
+          {activeJob ? (
+            <Card
+              elevation={0}
+              sx={{
+                p: 2.25,
+                borderRadius: 3.5,
+                border: "1px solid rgba(241,90,34,0.28)",
+                bgcolor: "#fff",
+                boxShadow: "0 8px 22px rgba(7,20,38,0.05)",
+              }}
+            >
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                justifyContent="space-between"
+                alignItems={{ xs: "flex-start", sm: "center" }}
+                spacing={1.5}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", color: HOME.gold }}>
+                    LIVE JOB
+                  </Typography>
+                  <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, mt: 0.35 }}>
+                    {activeJob.booking_number} · {activeJob.status_label}
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted, mt: 0.3 }} noWrap>
+                    {activeJob.pickup} → {activeJob.dropoff}
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.76rem", color: HOME.inkSoft, mt: 0.25 }}>
+                    {activeJob.service}
+                    {activeJob.distance_km ? ` · ${kmLabel(activeJob.distance_km)}` : ""}
+                  </Typography>
+                </Box>
+                <Button
+                  variant="contained"
+                  onClick={() => navigate("/driver")}
+                  sx={{
+                    bgcolor: HOME.gold,
+                    color: "#fff",
+                    fontWeight: 800,
+                    textTransform: "none",
+                    borderRadius: 2.5,
+                    flexShrink: 0,
+                    "&:hover": { bgcolor: "#d94e1a" },
+                  }}
+                >
+                  Open Workspace
+                </Button>
+              </Stack>
+            </Card>
+          ) : null}
 
           {/* Chart + Performance Progress */}
           <Box
@@ -838,10 +924,10 @@ export default function DriverStatsHome() {
             >
               <Box sx={{ px: 2.5, pt: 2.5, pb: 1.25 }}>
                 <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
-                  14-Day Earnings Trend (KES)
+                  14-Day share trend (KES)
                 </Typography>
                 <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-                  Daily earnings from delivered jobs
+                  Your share from delivered jobs, after commission
                 </Typography>
               </Box>
               <Box
@@ -867,7 +953,7 @@ export default function DriverStatsHome() {
                   series={[
                     {
                       data: trend.map((d) => d.amount),
-                      label: "Earned (KES)",
+                      label: "Your share (KES)",
                       color: HOME.gold,
                     },
                   ]}
@@ -896,25 +982,149 @@ export default function DriverStatsHome() {
               }}
             >
               <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
-                Performance Rates
+                Week against last week
               </Typography>
               <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mb: 2.25 }}>
-                Your reliability & completion metrics
+                Last 7 days compared with the 7 days before
               </Typography>
-              <Stack spacing={2}>
+              <Stack spacing={1.5}>
+                {[
+                  ["Your share", kes(week.share_kes), kes(week.prev_share_kes), week.share_delta_pct, week.prev_share_kes, week.share_kes],
+                  ["Completed trips", String(week.trips ?? 0), String(week.prev_trips ?? 0), week.trips_delta_pct, week.prev_trips, week.trips],
+                  ["Kilometres", kmLabel(week.km), kmLabel(week.prev_km), week.km_delta_pct, week.prev_km, week.km],
+                ].map(([label, current, previous, delta, prevValue, currentValue]) => (
+                  <Box
+                    key={label}
+                    sx={{
+                      p: 1.35,
+                      borderRadius: 2.5,
+                      bgcolor: "#F4F7FB",
+                      border: "1px solid rgba(11,31,58,0.06)",
+                    }}
+                  >
+                    <Typography sx={{ fontSize: "0.72rem", fontWeight: 800, color: HOME.inkSoft, letterSpacing: "0.04em" }}>
+                      {label}
+                    </Typography>
+                    <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1} sx={{ mt: 0.35 }}>
+                      <Typography sx={{ fontWeight: 800, color: HOME.navyDeep }}>{current}</Typography>
+                      <Typography sx={{ fontSize: "0.74rem", color: HOME.inkMuted }}>Last week {previous}</Typography>
+                    </Stack>
+                    <Typography sx={{ fontSize: "0.74rem", fontWeight: 700, color: HOME.gold, mt: 0.25 }}>
+                      {weekDeltaText(currentValue, prevValue, delta)}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            </Card>
+          </Box>
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+              gap: 2.5,
+            }}
+          >
+            <Card
+              elevation={0}
+              sx={{
+                p: 2.5,
+                borderRadius: 3.5,
+                border: "1px solid rgba(11, 31, 58, 0.08)",
+                bgcolor: "#fff",
+              }}
+            >
+              <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
+                Offer funnel
+              </Typography>
+              <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mb: 2 }}>
+                What happened to jobs sent to you
+              </Typography>
+              <Stack spacing={1.35}>
+                {[
+                  ["Received", offers.received ?? 0, HOME.navyDeep],
+                  ["Accepted", offers.accepted ?? 0, "#16A34A"],
+                  ["Declined", offers.declined ?? 0, "#B45309"],
+                  ["Missed", offers.missed ?? 0, "#7C3AED"],
+                  ["Still open", offers.open ?? 0, "#2563EB"],
+                ].map(([label, count, color]) => (
+                  <Box key={label}>
+                    <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.45 }}>
+                      <Typography sx={{ fontSize: "0.82rem", fontWeight: 700, color: HOME.navyDeep }}>{label}</Typography>
+                      <Typography sx={{ fontSize: "0.78rem", fontWeight: 800, color }}>{count}</Typography>
+                    </Stack>
+                    <LinearProgress
+                      variant="determinate"
+                      value={Math.min(100, (Number(count) / offerMax) * 100)}
+                      sx={{
+                        height: 8,
+                        borderRadius: 999,
+                        bgcolor: "rgba(11,31,58,0.08)",
+                        "& .MuiLinearProgress-bar": { bgcolor: color, borderRadius: 999 },
+                      }}
+                    />
+                  </Box>
+                ))}
+              </Stack>
+              <Box sx={{ mt: 2 }}>
                 <ProgressRow
                   label="Delivery completion rate"
                   pct={kpis.completion_rate_pct ?? 0}
                   detail={`${kpis.completed_deliveries ?? 0} / ${kpis.total_deliveries ?? 0}`}
                   color="#16A34A"
                 />
-                <ProgressRow
-                  label="Offer acceptance rate"
-                  pct={kpis.acceptance_rate_pct ?? 100}
-                  detail="Responded offers"
-                  color="#2563EB"
-                />
-              </Stack>
+              </Box>
+            </Card>
+
+            <Card
+              elevation={0}
+              sx={{
+                p: 2.5,
+                borderRadius: 3.5,
+                border: "1px solid rgba(11, 31, 58, 0.08)",
+                bgcolor: "#fff",
+              }}
+            >
+              <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1rem", mb: 0.25 }}>
+                Pay by service
+              </Typography>
+              <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, mb: 2 }}>
+                Your share from completed jobs
+              </Typography>
+              {services.length === 0 ? (
+                <Typography sx={{ color: HOME.inkSoft, fontSize: "0.88rem" }}>
+                  Completed jobs will show which services are paying you.
+                </Typography>
+              ) : (
+                <Stack spacing={1.5}>
+                  {services.map((row) => (
+                    <Box key={row.key}>
+                      <Stack direction="row" justifyContent="space-between" spacing={1} sx={{ mb: 0.45 }}>
+                        <Typography sx={{ fontSize: "0.82rem", fontWeight: 700, color: HOME.navyDeep }}>
+                          {row.label}
+                        </Typography>
+                        <Typography sx={{ fontSize: "0.78rem", fontWeight: 800, color: HOME.navyDeep }}>
+                          {kes(row.share_kes)}
+                        </Typography>
+                      </Stack>
+                      <LinearProgress
+                        variant="determinate"
+                        value={Math.min(100, (Number(row.share_kes || 0) / serviceMax) * 100)}
+                        sx={{
+                          height: 8,
+                          borderRadius: 999,
+                          bgcolor: "rgba(11,31,58,0.08)",
+                          "& .MuiLinearProgress-bar": { bgcolor: HOME.gold, borderRadius: 999 },
+                        }}
+                      />
+                      <Typography sx={{ fontSize: "0.72rem", color: HOME.inkMuted, mt: 0.35 }}>
+                        {row.trips} trip{row.trips === 1 ? "" : "s"}
+                        {row.km ? ` · ${kmLabel(row.km)}` : ""}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
             </Card>
           </Box>
 
@@ -963,6 +1173,9 @@ export default function DriverStatsHome() {
                       </Typography>
                       <Typography sx={{ fontWeight: 800, fontSize: "0.88rem", color: HOME.navyDeep }}>
                         {kes(d.amount)}
+                        <Typography component="span" sx={{ display: "block", fontSize: "0.68rem", fontWeight: 700, color: HOME.inkSoft }}>
+                          Your share
+                        </Typography>
                       </Typography>
                     </Stack>
                     <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.3 }} noWrap>

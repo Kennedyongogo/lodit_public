@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import Swal from "sweetalert2";
@@ -17,6 +17,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
@@ -30,7 +32,6 @@ import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import PhoneRoundedIcon from "@mui/icons-material/PhoneRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
 import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
-import SecurityRoundedIcon from "@mui/icons-material/SecurityRounded";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import ShieldRoundedIcon from "@mui/icons-material/ShieldRounded";
 import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
@@ -105,7 +106,7 @@ function PasswordCriterion({ met, label }) {
   );
 }
 
-function SettingsSection({ icon, title, subtitle, children, footer, delay = 0 }) {
+function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, fill = true }) {
   return (
     <Box
       component={motion.div}
@@ -117,6 +118,8 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0 })
         width: "100%",
         maxWidth: "100%",
         minWidth: 0,
+        height: fill ? "100%" : "auto",
+        minHeight: { md: 0 },
         boxSizing: "border-box",
         borderRadius: "14px",
         bgcolor: "#fff",
@@ -129,17 +132,18 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0 })
     >
       <Box
         sx={{
-          px: { xs: 2, sm: 2.25 },
-          py: { xs: 1.5, sm: 1.65 },
+          px: { xs: 2, sm: 1.15 },
+          py: { xs: 1.5, sm: 0.9 },
           borderBottom: `1px solid ${HOME.border}`,
           background: `linear-gradient(135deg, ${HOME.warmWhite} 0%, #fff 100%)`,
+          flexShrink: 0,
         }}
       >
-        <Stack direction="row" spacing={1.35} alignItems="center">
+        <Stack direction="row" spacing={1.15} alignItems="center">
           <Box
             sx={{
-              width: 40,
-              height: 40,
+              width: { xs: 40, md: 34 },
+              height: { xs: 40, md: 34 },
               borderRadius: "12px",
               display: "grid",
               placeItems: "center",
@@ -147,17 +151,17 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0 })
               color: "#fff",
               boxShadow: "0 6px 16px rgba(241,90,34,0.28)",
               flexShrink: 0,
-              "& .MuiSvgIcon-root": { fontSize: "1.2rem" },
+              "& .MuiSvgIcon-root": { fontSize: { xs: "1.2rem", md: "1.05rem" } },
             }}
           >
             {icon}
           </Box>
-          <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography
               sx={{
                 fontFamily: HOME.fontDisplay,
                 fontWeight: 800,
-                fontSize: { xs: "1.02rem", sm: "1.1rem" },
+                fontSize: { xs: "1.02rem", md: "1rem" },
                 color: HOME.navyDeep,
                 letterSpacing: "-0.02em",
                 lineHeight: 1.2,
@@ -172,6 +176,7 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0 })
                   color: HOME.inkMuted,
                   mt: 0.2,
                   lineHeight: 1.35,
+                  overflowWrap: "anywhere",
                 }}
               >
                 {subtitle}
@@ -180,16 +185,27 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0 })
           </Box>
         </Stack>
       </Box>
-      <Box sx={{ p: { xs: 2, sm: 2.25 } }}>{children}</Box>
+      <Box
+        sx={{
+          p: { xs: 2, sm: 1.25 },
+          flex: fill ? 1 : "none",
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {children}
+      </Box>
       {footer ? (
         <Box
           sx={{
-            px: { xs: 2, sm: 2.25 },
-            py: 1.35,
+            px: { xs: 2, sm: 1.15 },
+            py: { xs: 1.35, sm: 0.85 },
             borderTop: `1px solid ${HOME.border}`,
             bgcolor: HOME.warmWhite,
             display: "flex",
             justifyContent: { xs: "stretch", sm: "flex-end" },
+            flexShrink: 0,
           }}
         >
           {footer}
@@ -208,6 +224,8 @@ function PrivacyAction({
   busy,
   tone = "default",
   disabled,
+  settled,
+  stacked = false,
 }) {
   const tones = {
     default: {
@@ -240,18 +258,22 @@ function PrivacyAction({
   return (
     <Box
       sx={{
-        p: { xs: 1.5, sm: 1.65 },
+        p: { xs: 1.5, sm: 1.35 },
         borderRadius: "14px",
         border: `1px solid ${HOME.border}`,
         bgcolor: HOME.warmWhite,
         display: "flex",
-        flexDirection: { xs: "column", sm: "row" },
-        alignItems: { xs: "stretch", sm: "center" },
+        flexDirection: stacked ? "column" : { xs: "column", sm: "row" },
+        alignItems: stacked ? "stretch" : { xs: "stretch", sm: "center" },
+        justifyContent: stacked ? "space-between" : "flex-start",
         gap: 1.35,
-        transition: "border-color 0.2s ease, box-shadow 0.2s ease",
+        flex: stacked ? 1 : "none",
+        minHeight: stacked ? 0 : "auto",
+        transition: "border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease",
         "&:hover": {
           borderColor: "rgba(11,31,58,0.16)",
-          boxShadow: "0 8px 20px -14px rgba(11,31,58,0.2)",
+          boxShadow: "0 10px 22px -14px rgba(11,31,58,0.24)",
+          transform: "translateY(-2px)",
         },
       }}
     >
@@ -292,7 +314,7 @@ function PrivacyAction({
         disabled={disabled}
         onClick={onClick}
         sx={{
-          alignSelf: { xs: "stretch", sm: "center" },
+          alignSelf: stacked ? "stretch" : { xs: "stretch", sm: "center" },
           flexShrink: 0,
           textTransform: "none",
           fontWeight: 750,
@@ -308,6 +330,17 @@ function PrivacyAction({
             borderColor: t.btnColor,
             bgcolor: t.btnHover,
           },
+          ...(settled
+            ? {
+                "&.Mui-disabled": {
+                  opacity: 1,
+                  color: HOME.navyDeep,
+                  WebkitTextFillColor: HOME.navyDeep,
+                  borderColor: "rgba(11,31,58,0.22)",
+                  bgcolor: "rgba(11,31,58,0.05)",
+                },
+              }
+            : null),
         }}
       >
         {busy ? "Working…" : actionLabel}
@@ -316,10 +349,31 @@ function PrivacyAction({
   );
 }
 
-function PrivacyDataCard({ privacyFrom, delay = 3 }) {
+function PrivacyDataCard({ privacyFrom, delay = 3, stacked = false, band = false }) {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [deletionRequested, setDeletionRequested] = useState(false);
+  const [consentSaved, setConsentSaved] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/users/me?no_cache=true", {
+          headers: sessionAuthHeaders({ json: false }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (cancelled || !res.ok || !json.success) return;
+        setDeletionRequested(Boolean(json.data?.deletion_requested_at));
+      } catch {
+        /* keep the default button until the user acts */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const exportData = async () => {
     setBusy("export");
@@ -348,6 +402,7 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
     setError("");
     try {
       await privacyApi("/api/privacy/consent", { method: "POST" });
+      setConsentSaved(true);
       setNotice("Thanks. Your privacy consent is recorded.");
     } catch (err) {
       setError(err.message);
@@ -357,6 +412,7 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
   };
 
   const requestDeletion = async () => {
+    if (deletionRequested) return;
     const result = await Swal.fire({
       icon: "warning",
       title: "Request account deletion?",
@@ -373,8 +429,9 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
     setError("");
     try {
       await privacyApi("/api/privacy/delete-request", { method: "POST" });
+      setDeletionRequested(true);
       setNotice(
-        "Your deletion request was received. Our team will confirm within 30 days."
+        "Your deletion request email was received. Our team will confirm within 30 days."
       );
     } catch (err) {
       setError(err.message);
@@ -387,14 +444,15 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
     <SettingsSection
       delay={delay}
       icon={<ShieldOutlinedIcon />}
-      title="Your data & privacy"
-      subtitle="Export your information, record consent, or request deletion."
+      title="Privacy"
+      subtitle="Your data"
+      fill
     >
-      <Stack spacing={1.35}>
+      <Stack spacing={{ xs: 1.35, sm: 1.15 }} sx={{ flex: 1, minHeight: 0, height: "100%" }}>
         <Box
           sx={{
             px: 1.5,
-            py: 1.25,
+            py: { xs: 1.25, md: 0.7 },
             borderRadius: "12px",
             bgcolor: "rgba(241,90,34,0.06)",
             border: "1px solid rgba(241,90,34,0.18)",
@@ -406,7 +464,7 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
           }}
         >
           <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted, lineHeight: 1.45, flex: 1 }}>
-            Read how we use your information in the privacy policy.
+            How we use your information.
           </Typography>
           <Button
             component={RouterLink}
@@ -433,35 +491,65 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
           </Alert>
         ) : null}
 
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: band ? { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" } : "1fr",
+            gridTemplateRows: stacked ? "repeat(3, minmax(0, 1fr))" : undefined,
+            gap: 1,
+            flex: 1,
+            minHeight: 0,
+          }}
+        >
         <PrivacyAction
           icon={<DownloadRoundedIcon sx={{ fontSize: 20 }} />}
-          title="Download my data"
-          description="Get a JSON copy of the account data LODIT holds about you."
+          title="Download data"
+          description="JSON copy of your account data."
           actionLabel={busy === "export" ? "Preparing…" : "Download"}
           onClick={exportData}
           busy={busy === "export"}
           disabled={Boolean(busy)}
+          stacked={stacked}
         />
         <PrivacyAction
           icon={<CheckCircleOutlineRoundedIcon sx={{ fontSize: 20 }} />}
-          title="Privacy consent"
-          description="Confirm that you agree to our privacy policy."
-          actionLabel={busy === "consent" ? "Saving…" : "I agree"}
+          title="Consent"
+          description={
+            consentSaved
+              ? "Consent is recorded."
+              : "Agree to the privacy policy."
+          }
+          actionLabel={consentSaved ? "Recorded" : busy === "consent" ? "Saving…" : "I agree"}
           onClick={consent}
           busy={busy === "consent"}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || consentSaved}
+          settled={consentSaved}
           tone="success"
+          stacked={stacked}
         />
         <PrivacyAction
           icon={<DeleteOutlineRoundedIcon sx={{ fontSize: 20 }} />}
-          title="Delete my account"
-          description="Ask our team to remove your account. We’ll confirm before anything is deleted."
-          actionLabel={busy === "delete" ? "Sending…" : "Request deletion"}
+          title="Delete account"
+          description={
+            deletionRequested
+              ? "Request is with our team."
+              : "We’ll confirm before deleting."
+          }
+          actionLabel={
+            deletionRequested
+              ? "Requested"
+              : busy === "delete"
+                ? "Sending…"
+                : "Request deletion"
+          }
           onClick={requestDeletion}
           busy={busy === "delete"}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || deletionRequested}
+          settled={deletionRequested}
           tone="danger"
+          stacked={stacked}
         />
+        </Box>
       </Stack>
 
       <Snackbar
@@ -490,15 +578,23 @@ function PrivacyDataCard({ privacyFrom, delay = 3 }) {
 }
 
 /**
- * Customer: profile (photo, name, email, phone) + password.
- * Driver: password only.
+ * Customer and driver: profile (photo, name, email, phone) + password.
  */
 export default function PortalSettings() {
   const navigate = useNavigate();
   const sessionUser = getUser();
   const isCustomer = sessionUser?.role === "customer";
+  const canEditProfile =
+    sessionUser?.role === "customer" || sessionUser?.role === "driver";
+  const theme = useTheme();
+  const showAllPanels = useMediaQuery("(min-width:600px)");
 
   const [form, setForm] = useState({
+    full_name: sessionUser?.full_name || "",
+    email: sessionUser?.email || "",
+    phone: sessionUser?.phone || "",
+  });
+  const [savedForm, setSavedForm] = useState({
     full_name: sessionUser?.full_name || "",
     email: sessionUser?.email || "",
     phone: sessionUser?.phone || "",
@@ -507,7 +603,11 @@ export default function PortalSettings() {
   const [profilePreview, setProfilePreview] = useState(
     sessionUser?.profile_image_url || ""
   );
+  const [savedPreview, setSavedPreview] = useState(sessionUser?.profile_image_url || "");
   const [profileBusy, setProfileBusy] = useState(false);
+  const [activeTab, setActiveTab] = useState(canEditProfile ? "profile" : "security");
+  const [photoDragging, setPhotoDragging] = useState(false);
+  const photoInputRef = useRef(null);
 
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -530,23 +630,26 @@ export default function PortalSettings() {
   }, [navigate, sessionUser]);
 
   useEffect(() => {
-    if (!isCustomer) return;
+    if (!canEditProfile) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/users/me", {
+        const res = await fetch("/api/users/me?no_cache=true", {
           headers: sessionAuthHeaders({ json: false }),
         });
         const data = await res.json().catch(() => ({}));
         if (cancelled || !res.ok || !data.success || !data.data) return;
         const me = data.data;
-        setForm({
+        const nextForm = {
           full_name: me.full_name || "",
           email: me.email || "",
           phone: me.phone || "",
-        });
+        };
+        setForm(nextForm);
+        setSavedForm(nextForm);
         if (!profileFile) {
           setProfilePreview(me.profile_image_url || "");
+          setSavedPreview(me.profile_image_url || "");
         }
         updateStoredUser({ ...sessionUser, ...me });
         window.dispatchEvent(new Event("lodit-auth-user"));
@@ -558,7 +661,7 @@ export default function PortalSettings() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCustomer]);
+  }, [canEditProfile]);
 
   useEffect(() => {
     return () => {
@@ -599,16 +702,49 @@ export default function PortalSettings() {
     navigate("/login", { replace: true });
   };
 
-  const handleProfilePhotoPick = (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const applyProfilePhoto = (file) => {
     if (!file) return;
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!allowed.includes(file.type) || file.size > 5 * 1024 * 1024) {
+      Swal.fire({
+        icon: "warning",
+        title: "Photo not used",
+        text: "Choose a JPEG, PNG, WebP, or GIF image under 5MB.",
+        confirmButtonColor: HOME.navyDeep,
+      });
+      return;
+    }
     if (profilePreview?.startsWith("blob:")) {
       URL.revokeObjectURL(profilePreview);
     }
     setProfileFile(file);
     setProfilePreview(URL.createObjectURL(file));
   };
+
+  const handleProfilePhotoPick = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    applyProfilePhoto(file);
+  };
+
+  const discardProfileChanges = () => {
+    if (profilePreview?.startsWith("blob:")) {
+      URL.revokeObjectURL(profilePreview);
+    }
+    setForm(savedForm);
+    setProfileFile(null);
+    setProfilePreview(savedPreview);
+  };
+
+  const profileDirty =
+    Boolean(profileFile) ||
+    form.full_name !== savedForm.full_name ||
+    form.email !== savedForm.email ||
+    form.phone !== savedForm.phone;
+
+  const passwordsMatch = Boolean(confirmPassword) && newPassword === confirmPassword;
+  const passwordReady =
+    Boolean(oldPassword) && passwordStrength === 100 && newPassword === confirmPassword;
 
   const handleProfileUpdate = async () => {
     if (!form.full_name.trim() || !form.email.trim()) {
@@ -646,6 +782,7 @@ export default function PortalSettings() {
           uploadedPhoto = true;
           publishUser(nextUser);
           setProfilePreview(avatarData.data.profile_image_url);
+          setSavedPreview(avatarData.data.profile_image_url);
           setProfileFile(null);
         }
       }
@@ -668,11 +805,14 @@ export default function PortalSettings() {
           profile_image_url:
             data.data.profile_image_url || nextUser.profile_image_url || null,
         });
-        setForm({
+        const nextForm = {
           full_name: data.data.full_name || form.full_name,
           email: data.data.email || form.email,
           phone: data.data.phone || "",
-        });
+        };
+        setForm(nextForm);
+        setSavedForm(nextForm);
+        setSavedPreview(data.data.profile_image_url || nextUser.profile_image_url || profilePreview);
         Swal.fire({
           icon: "success",
           title: "Profile saved",
@@ -798,6 +938,10 @@ export default function PortalSettings() {
       fontFamily: HOME.fontBody,
       "&.Mui-focused": { color: HOME.navyDeep },
     },
+    "& .MuiOutlinedInput-input": {
+      py: 1.35,
+      fontSize: "0.9rem",
+    },
   };
 
   const primaryBtnSx = {
@@ -819,10 +963,15 @@ export default function PortalSettings() {
         width: "100%",
         maxWidth: "100%",
         minWidth: 0,
-        minHeight: "100%",
+        height: { xs: "auto", md: "calc(100dvh - 72px)" },
+        minHeight: { xs: "100%", md: "calc(100dvh - 72px)" },
+        maxHeight: { md: "calc(100dvh - 72px)" },
         mx: 0,
         overflowX: "hidden",
+        overflowY: { xs: "visible", md: "hidden" },
         boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
         fontFamily: HOME.fontBody,
         color: HOME.navyDeep,
         background: `
@@ -832,131 +981,187 @@ export default function PortalSettings() {
         `,
       }}
     >
-      <Box
-        component={motion.div}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        sx={{
-          width: "100%",
-          px: { xs: 2.25, sm: 3.5, md: 5 },
-          pt: { xs: 2.75, md: 3.5 },
-          pb: { xs: 2.5, md: 3 },
-          color: "#fff",
-          background: `${HOME.heroBackgroundAccent}, ${HOME.navyGradient}`,
-          boxShadow: "0 16px 36px -14px rgba(6, 20, 40, 0.32)",
-          position: "relative",
-          overflow: "hidden",
-        }}
-      >
-        <Stack
-          direction="row"
-          spacing={1.75}
-          alignItems="center"
-          sx={{ position: "relative", zIndex: 1 }}
-        >
-          {isCustomer ? (
-            <Avatar
-              src={profilePreview || undefined}
-              alt={form.full_name || "Profile"}
-              sx={{
-                width: 56,
-                height: 56,
-                bgcolor: "rgba(255,255,255,0.14)",
-                border: "2px solid rgba(255,255,255,0.28)",
-                fontFamily: HOME.fontDisplay,
-                fontWeight: 800,
-                fontSize: "1.1rem",
-              }}
-            >
-              {initialsFromName(form.full_name || sessionUser?.full_name)}
-            </Avatar>
-          ) : (
-            <Box
-              sx={{
-                width: 52,
-                height: 52,
-                borderRadius: "14px",
-                display: "grid",
-                placeItems: "center",
-                bgcolor: "rgba(241,90,34,0.18)",
-                border: "1px solid rgba(241,90,34,0.35)",
-                color: HOME.goldMuted,
-                flexShrink: 0,
-              }}
-            >
-              <SecurityRoundedIcon sx={{ fontSize: 26 }} />
-            </Box>
-          )}
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              sx={{
-                fontFamily: HOME.fontDisplay,
-                fontWeight: 900,
-                fontSize: { xs: "1.35rem", sm: "1.55rem" },
-                letterSpacing: "-0.025em",
-                lineHeight: 1.15,
-              }}
-            >
-              Settings
-            </Typography>
-            <Typography
-              sx={{
-                color: "rgba(255,255,255,0.78)",
-                fontSize: "0.9rem",
-                mt: 0.35,
-                maxWidth: 420,
-                lineHeight: 1.4,
-              }}
-            >
-              {isCustomer
-                ? "Manage your profile, password, and privacy preferences."
-                : "Update your password and manage privacy preferences."}
-            </Typography>
-          </Box>
-        </Stack>
-      </Box>
-
       <Stack
-        spacing={{ xs: 1.25, sm: 1.5 }}
+        spacing={{ xs: 1.25, md: 1.15 }}
         sx={{
           width: "100%",
           maxWidth: "100%",
           minWidth: 0,
+          flex: 1,
+          minHeight: 0,
           mx: 0,
           boxSizing: "border-box",
-          p: { xs: 1.25, sm: 1.5, md: 2 },
-          pb: { xs: 2.5, sm: 3, md: 3.5 },
+          px: { xs: 1.25, sm: 1.25 },
+          py: { xs: 1.25, sm: 1.15 },
+          pb: { sm: 1.25 },
+          overflow: { md: "hidden" },
         }}
       >
-        {isCustomer ? (
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            display: showAllPanels ? "none" : "flex",
+            overflowX: "auto",
+            pb: 0.25,
+            flexShrink: 0,
+          }}
+        >
+          {[
+            canEditProfile
+              ? { id: "profile", label: "Profile", hint: "Photo and contact", icon: <PersonRoundedIcon /> }
+              : null,
+            { id: "security", label: "Security", hint: "Password", icon: <LockRoundedIcon /> },
+            { id: "privacy", label: "Privacy", hint: "Your data", icon: <ShieldOutlinedIcon /> },
+          ]
+            .filter(Boolean)
+            .map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <Button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  startIcon={tab.icon}
+                  sx={{
+                    flex: { xs: "0 0 auto", sm: 1 },
+                    justifyContent: "flex-start",
+                    textTransform: "none",
+                    borderRadius: "14px",
+                    px: 1.5,
+                    py: { xs: 1.05, md: 0.8 },
+                    minWidth: 132,
+                    bgcolor: selected ? HOME.navyDeep : "#fff",
+                    color: selected ? "#fff" : HOME.navyDeep,
+                    border: `1px solid ${selected ? HOME.navyDeep : HOME.border}`,
+                    boxShadow: selected ? "0 10px 22px rgba(7,20,38,0.16)" : "none",
+                    "&:hover": {
+                      bgcolor: selected ? HOME.navy : "rgba(241,90,34,0.08)",
+                      borderColor: selected ? HOME.navy : "rgba(241,90,34,0.35)",
+                    },
+                  }}
+                >
+                  <Box sx={{ textAlign: "left", minWidth: 0 }}>
+                    <Typography
+                      sx={{
+                        fontWeight: 800,
+                        fontSize: "0.88rem",
+                        lineHeight: 1.15,
+                        color: selected ? "#fff" : HOME.navyDeep,
+                      }}
+                    >
+                      {tab.label}
+                    </Typography>
+                    <Typography
+                      sx={{
+                        fontSize: "0.68rem",
+                        color: selected ? "rgba(255,255,255,0.78)" : HOME.inkMuted,
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      {tab.id === "profile" && profileDirty ? "Unsaved changes" : tab.hint}
+                    </Typography>
+                  </Box>
+                </Button>
+              );
+            })}
+        </Stack>
+
+        <Box
+          sx={{
+            flex: { md: 1 },
+            minHeight: { md: 0 },
+            display: showAllPanels ? "grid" : "flex",
+            gridTemplateColumns: showAllPanels
+              ? canEditProfile
+                ? "repeat(3, minmax(0, 1fr))"
+                : "repeat(2, minmax(0, 1fr))"
+              : undefined,
+            gridAutoRows: showAllPanels ? "1fr" : undefined,
+            alignItems: "stretch",
+            justifyItems: "stretch",
+            flexDirection: "column",
+            gap: showAllPanels ? 1 : 0,
+            width: "100%",
+            overflow: { md: "hidden" },
+          }}
+        >
+        {canEditProfile && (showAllPanels || activeTab === "profile") ? (
           <SettingsSection
-            delay={1}
+            key="profile"
+            delay={0}
             icon={<PersonRoundedIcon />}
             title="Profile"
-            subtitle="Photo, name, and contact details"
+            subtitle={profileDirty ? "Unsaved changes" : "Photo and contact"}
+            fill
             footer={
-              <Button
-                variant="contained"
-                onClick={handleProfileUpdate}
-                disabled={profileBusy}
-                startIcon={
-                  profileBusy ? (
-                    <CircularProgress size={18} color="inherit" />
-                  ) : (
-                    <SaveRoundedIcon />
-                  )
-                }
-                sx={primaryBtnSx}
-              >
-                {profileBusy ? "Saving…" : "Save profile"}
-              </Button>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", sm: "auto" } }}>
+                <Button
+                  variant="outlined"
+                  onClick={discardProfileChanges}
+                  disabled={!profileDirty || profileBusy}
+                  sx={{
+                    width: { xs: "100%", sm: "auto" },
+                    textTransform: "none",
+                    fontWeight: 750,
+                    borderRadius: "12px",
+                    color: HOME.navyDeep,
+                    borderColor: "rgba(11,31,58,0.2)",
+                  }}
+                >
+                  Discard
+                </Button>
+                <Button
+                  variant="contained"
+                  onClick={handleProfileUpdate}
+                  disabled={profileBusy || !profileDirty}
+                  startIcon={
+                    profileBusy ? (
+                      <CircularProgress size={18} color="inherit" />
+                    ) : (
+                      <SaveRoundedIcon />
+                    )
+                  }
+                  sx={primaryBtnSx}
+                >
+                  {profileBusy ? "Saving…" : "Save profile"}
+                </Button>
+              </Stack>
             }
           >
-            <Stack spacing={2}>
+            <Stack
+              spacing={1.5}
+              sx={{
+                flex: 1,
+                minHeight: 0,
+                height: "100%",
+                justifyContent: "space-between",
+              }}
+            >
+              <Box
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setPhotoDragging(true);
+                }}
+                onDragLeave={() => setPhotoDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setPhotoDragging(false);
+                  applyProfilePhoto(event.dataTransfer.files?.[0]);
+                }}
+                onClick={() => photoInputRef.current?.click()}
+                sx={{
+                  p: { xs: 1.5, md: 1.2 },
+                  borderRadius: "16px",
+                  border: `1.5px dashed ${photoDragging ? HOME.gold : "rgba(11,31,58,0.16)"}`,
+                  bgcolor: photoDragging ? "rgba(241,90,34,0.08)" : HOME.warmWhite,
+                  cursor: "pointer",
+                  transition: "border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease",
+                  "&:hover": { borderColor: HOME.gold, transform: "translateY(-1px)" },
+                }}
+              >
               <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={2}
+                direction={showAllPanels ? "column" : { xs: "column", sm: "row" }}
+                spacing={1.25}
                 alignItems={{ xs: "center", sm: "center" }}
               >
                 <Box sx={{ position: "relative", flexShrink: 0 }}>
@@ -964,8 +1169,8 @@ export default function PortalSettings() {
                     src={profilePreview || undefined}
                     alt={form.full_name || "Profile"}
                     sx={{
-                      width: 88,
-                      height: 88,
+                      width: { xs: 88, md: 64 },
+                      height: { xs: 88, md: 64 },
                       bgcolor: HOME.navyDeep,
                       fontFamily: HOME.fontDisplay,
                       fontWeight: 800,
@@ -976,30 +1181,31 @@ export default function PortalSettings() {
                   >
                     {initialsFromName(form.full_name)}
                   </Avatar>
-                  <Tooltip title={profilePreview ? "Change photo" : "Upload photo"}>
-                    <IconButton
-                      component="label"
-                      size="small"
-                      sx={{
-                        position: "absolute",
-                        right: -2,
-                        bottom: -2,
-                        bgcolor: HOME.gold,
-                        color: "#fff",
-                        border: "2px solid #fff",
-                        boxShadow: "0 6px 14px rgba(241,90,34,0.35)",
-                        "&:hover": { bgcolor: HOME.goldMuted },
-                      }}
-                    >
-                      <PhotoCameraRoundedIcon sx={{ fontSize: 16 }} />
-                      <input
-                        type="file"
-                        hidden
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        onChange={handleProfilePhotoPick}
-                      />
-                    </IconButton>
-                  </Tooltip>
+                  <Box
+                    sx={{
+                      position: "absolute",
+                      right: -2,
+                      bottom: -2,
+                      width: 30,
+                      height: 30,
+                      borderRadius: "50%",
+                      display: "grid",
+                      placeItems: "center",
+                      bgcolor: HOME.gold,
+                      color: "#fff",
+                      border: "2px solid #fff",
+                    }}
+                  >
+                    <PhotoCameraRoundedIcon sx={{ fontSize: 16 }} />
+                  </Box>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    hidden
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleProfilePhotoPick}
+                    onClick={(event) => event.stopPropagation()}
+                  />
                 </Box>
                 <Box sx={{ textAlign: { xs: "center", sm: "left" }, minWidth: 0 }}>
                   <Typography
@@ -1012,21 +1218,25 @@ export default function PortalSettings() {
                   >
                     {form.full_name?.trim() || "Your profile"}
                   </Typography>
-                  <Typography sx={{ fontSize: "0.82rem", color: HOME.inkMuted, mt: 0.25 }}>
-                    {form.email || "Add your contact details below"}
-                  </Typography>
-                  <Typography sx={{ fontSize: "0.72rem", color: HOME.inkSoft, mt: 0.75 }}>
-                    JPEG, PNG, or WebP · max 5MB
-                    {profileFile ? " · New photo ready to save" : ""}
+                  <Typography sx={{ fontSize: "0.72rem", color: HOME.inkSoft, mt: 0.45 }}>
+                    {photoDragging
+                      ? "Drop to preview"
+                      : profileFile
+                        ? "Save to keep this photo"
+                        : "Click or drop a photo"}
                   </Typography>
                 </Box>
               </Stack>
+              </Box>
 
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                  gridTemplateColumns: showAllPanels ? "1fr" : { xs: "1fr", sm: "1fr 1fr" },
+                  alignContent: "space-evenly",
                   gap: 1.5,
+                  flex: 1,
+                  minHeight: 0,
                 }}
               >
                 <TextField
@@ -1035,15 +1245,14 @@ export default function PortalSettings() {
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                   fullWidth
                   required
-                  size="small"
                   InputProps={{
-                    startAdornment: (
+                    startAdornment: showAllPanels ? undefined : (
                       <InputAdornment position="start">
                         <PersonRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
                     ),
                   }}
-                  sx={{ ...fieldSx, gridColumn: { xs: "1", sm: "1 / -1" } }}
+                  sx={{ ...fieldSx, gridColumn: showAllPanels ? "1" : { xs: "1", sm: "1 / -1" } }}
                 />
                 <TextField
                   label="Email address"
@@ -1052,9 +1261,8 @@ export default function PortalSettings() {
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   fullWidth
                   required
-                  size="small"
                   InputProps={{
-                    startAdornment: (
+                    startAdornment: showAllPanels ? undefined : (
                       <InputAdornment position="start">
                         <EmailRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
@@ -1067,9 +1275,8 @@ export default function PortalSettings() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   fullWidth
-                  size="small"
                   InputProps={{
-                    startAdornment: (
+                    startAdornment: showAllPanels ? undefined : (
                       <InputAdornment position="start">
                         <PhoneRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
@@ -1082,17 +1289,24 @@ export default function PortalSettings() {
           </SettingsSection>
         ) : null}
 
+        {showAllPanels || activeTab === "security" ? (
         <SettingsSection
-          delay={isCustomer ? 2 : 1}
+          key="security"
+          delay={0}
           icon={<LockRoundedIcon />}
           title="Security"
-          subtitle="Change your password. You’ll be signed out after updating."
+          fill
+          subtitle={
+            passwordReady
+              ? "Ready to update"
+              : "Sign in again after"
+          }
           footer={
             <Button
               type="submit"
               form="portal-password-form"
               variant="contained"
-              disabled={busy}
+              disabled={busy || !passwordReady}
               startIcon={
                 busy ? <CircularProgress size={18} color="inherit" /> : <LockRoundedIcon />
               }
@@ -1102,11 +1316,16 @@ export default function PortalSettings() {
             </Button>
           }
         >
-          <Box component="form" id="portal-password-form" onSubmit={handlePasswordUpdate}>
-            <Stack spacing={1.75}>
+          <Box
+            component="form"
+            id="portal-password-form"
+            onSubmit={handlePasswordUpdate}
+            sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%" }}
+          >
+            <Stack spacing={1.5} sx={{ justifyContent: "space-evenly", flex: 1, minHeight: 0, height: "100%" }}>
               <Box
                 sx={{
-                  p: 1.5,
+                  p: { xs: 1.5, md: 1.15 },
                   borderRadius: "14px",
                   bgcolor: HOME.warmWhite,
                   border: `1px solid ${HOME.border}`,
@@ -1138,7 +1357,13 @@ export default function PortalSettings() {
                       color: passwordStrength === 100 ? "#15803d" : HOME.inkMuted,
                     }}
                   >
-                    {passwordStrength}%
+                    {passwordStrength === 100
+                      ? "Strong"
+                      : passwordStrength >= 60
+                        ? "Fair"
+                        : newPassword
+                          ? "Weak"
+                          : "0%"}
                   </Typography>
                 </Stack>
                 <LinearProgress
@@ -1159,30 +1384,30 @@ export default function PortalSettings() {
                   }}
                 />
                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.65 }}>
-                  <PasswordCriterion met={passwordCriteria.length} label="8+ chars" />
-                  <PasswordCriterion met={passwordCriteria.uppercase} label="Uppercase" />
-                  <PasswordCriterion met={passwordCriteria.lowercase} label="Lowercase" />
+                  <PasswordCriterion met={passwordCriteria.length} label={showAllPanels ? "8+" : "8+ chars"} />
+                  <PasswordCriterion met={passwordCriteria.uppercase} label={showAllPanels ? "Upper" : "Uppercase"} />
+                  <PasswordCriterion met={passwordCriteria.lowercase} label={showAllPanels ? "Lower" : "Lowercase"} />
                   <PasswordCriterion met={passwordCriteria.digit} label="Digit" />
-                  <PasswordCriterion met={passwordCriteria.special} label="Special" />
+                  <PasswordCriterion met={passwordCriteria.special} label={showAllPanels ? "Symbol" : "Special"} />
                 </Box>
               </Box>
 
               {[
                 {
                   key: "oldPassword",
-                  label: "Current password",
+                  label: showAllPanels ? "Current" : "Current password",
                   value: oldPassword,
                   setter: setOldPassword,
                 },
                 {
                   key: "newPassword",
-                  label: "New password",
+                  label: showAllPanels ? "New" : "New password",
                   value: newPassword,
                   setter: setNewPassword,
                 },
                 {
                   key: "confirmPassword",
-                  label: "Confirm password",
+                  label: showAllPanels ? "Confirm" : "Confirm password",
                   value: confirmPassword,
                   setter: setConfirmPassword,
                 },
@@ -1194,10 +1419,9 @@ export default function PortalSettings() {
                   value={field.value}
                   onChange={(e) => field.setter(e.target.value)}
                   fullWidth
-                  size="small"
                   required
                   InputProps={{
-                    startAdornment: (
+                    startAdornment: showAllPanels ? undefined : (
                       <InputAdornment position="start">
                         <LockRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
                       </InputAdornment>
@@ -1225,9 +1449,21 @@ export default function PortalSettings() {
                 />
               ))}
 
+              {confirmPassword ? (
+                <Typography
+                  sx={{
+                    fontSize: "0.78rem",
+                    fontWeight: 750,
+                    color: passwordsMatch ? "#15803d" : "#b91c1c",
+                  }}
+                >
+                  {passwordsMatch ? "New passwords match" : "New passwords do not match yet"}
+                </Typography>
+              ) : null}
+
               <Box
                 sx={{
-                  p: 1.35,
+                  p: { xs: 1.35, md: 0.9 },
                   borderRadius: "12px",
                   bgcolor: "rgba(11,31,58,0.04)",
                   border: `1px solid ${HOME.border}`,
@@ -1240,18 +1476,25 @@ export default function PortalSettings() {
                   sx={{ fontSize: 18, color: HOME.navyDeep, mt: 0.1, flexShrink: 0 }}
                 />
                 <Typography sx={{ fontSize: "0.76rem", color: HOME.inkMuted, lineHeight: 1.5 }}>
-                  Use a unique password you don’t reuse elsewhere. After updating, you’ll need to
-                  sign in again.
+                  You’ll sign in again after updating.
                 </Typography>
               </Box>
             </Stack>
           </Box>
         </SettingsSection>
+        ) : null}
 
-        <PrivacyDataCard
-          privacyFrom={isCustomer ? "/customer/settings" : "/driver/settings"}
-          delay={isCustomer ? 3 : 2}
-        />
+        {showAllPanels || activeTab === "privacy" ? (
+          <Box sx={{ minWidth: 0, minHeight: 0, width: "100%", height: showAllPanels ? "100%" : "auto", display: "flex" }}>
+            <PrivacyDataCard
+              privacyFrom={isCustomer ? "/customer/settings" : "/driver/settings"}
+              delay={0}
+              stacked={showAllPanels}
+              band={false}
+            />
+          </Box>
+        ) : null}
+        </Box>
       </Stack>
     </Box>
   );
