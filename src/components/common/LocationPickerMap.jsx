@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
+import BasemapLayer from "./Basemap";
+import { BASEMAPS } from "./basemaps";
+import TerrainRoundedIcon from "@mui/icons-material/TerrainRounded";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
@@ -33,19 +36,11 @@ const DEFAULT_ZOOM = 14;
 const SEARCH_ZOOM = 16;
 const MAP_HEIGHT = 300;
 
-const TILES = {
-  osm: {
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxNativeZoom: 19,
-  },
-  satellite: {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attribution: "Tiles &copy; Esri",
-    maxNativeZoom: 19,
-  },
-};
+const BASE_OPTIONS = [
+  { key: "map", Icon: MapRoundedIcon },
+  { key: "detailed", Icon: TerrainRoundedIcon },
+  { key: "satellite", Icon: SatelliteAltRoundedIcon },
+];
 
 function pinIcon(accent = HOME.gold) {
   return L.divIcon({
@@ -108,6 +103,18 @@ function FixSize() {
 
 async function reverseGeocode(lat, lng) {
   try {
+    const res = await fetch(
+      `/api/map/reverse?lat=${Number(lat).toFixed(5)}&lng=${Number(lng).toFixed(5)}`,
+      { headers: sessionAuthHeaders({ json: false }) }
+    );
+    if (res.ok) {
+      const body = await res.json().catch(() => null);
+      if (body?.data?.label) return body.data.label;
+    }
+  } catch {
+    /* fall back to OpenStreetMap */
+  }
+  try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       lat
     )}&lon=${encodeURIComponent(lng)}`;
@@ -151,14 +158,14 @@ export default function LocationPickerMap({
   onChange,
   accent = HOME.gold,
   showMyLocation = false,
-  defaultBase = "osm",
+  defaultBase = "map",
 }) {
   const hostRef = useRef(null);
   const autoLocated = useRef(false);
   const skipNextSearchRef = useRef(false);
   const centerRef = useRef(FALLBACK_CENTER);
   const [baseKey, setBaseKey] = useState(
-    defaultBase === "satellite" ? "satellite" : "osm"
+    BASEMAPS[defaultBase] ? defaultBase : "map"
   );
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -193,7 +200,6 @@ export default function LocationPickerMap({
   centerRef.current = [centerLat, centerLng];
 
   const icon = useMemo(() => pinIcon(accent), [accent]);
-  const tile = TILES[baseKey] || TILES.osm;
 
   const place = (la, lo, extra = {}) => {
     onChange?.({
@@ -260,12 +266,16 @@ export default function LocationPickerMap({
   }, []);
 
   // Debounced place search (Uber-style): tries /api/map/search, falls back to Photon/Nominatim
+  const searchedRef = useRef("");
   useEffect(() => {
     if (skipNextSearchRef.current) {
       skipNextSearchRef.current = false;
+      searchedRef.current = String(address || "").trim();
       return undefined;
     }
     const trimmed = String(address || "").trim();
+    if (trimmed.length >= 2 && (!dropdownOpen || searchedRef.current === trimmed)) return undefined;
+    searchedRef.current = "";
     if (trimmed.length < 2) {
       setResults([]);
       setSearching(false);
@@ -376,26 +386,27 @@ export default function LocationPickerMap({
           }
         }
 
+        searchedRef.current = trimmed;
         setResults(items);
       } catch (err) {
         if (err?.name !== "AbortError") setResults([]);
       } finally {
         setSearching(false);
       }
-    }, 300);
+    }, 450);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [address]);
+  }, [address, dropdownOpen]);
 
   const pickSearchResult = (item) => {
     if (!item) return;
     skipNextSearchRef.current = true;
     setDropdownOpen(false);
     setResults([]);
-    setTargetZoom(SEARCH_ZOOM);
+    setTargetZoom(Number(item.zoom) || SEARCH_ZOOM);
     setFlyNonce((n) => n + 1);
     place(item.latitude, item.longitude, {
       address: item.secondary ? `${item.primary}, ${item.secondary}` : item.label,
@@ -407,8 +418,9 @@ export default function LocationPickerMap({
     fontFamily: HOME.fontBody,
     fontWeight: 700,
     fontSize: "0.78rem",
-    px: 1.25,
+    px: { xs: 0.9, sm: 1.25 },
     py: 0.55,
+    minWidth: 0,
     color: active ? "#fff" : HOME.navyDeep,
     bgcolor: active ? HOME.navyDeep : "#fff",
     borderColor: HOME.border,
@@ -465,22 +477,18 @@ export default function LocationPickerMap({
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <ButtonGroup size="small" variant="outlined" aria-label={`${mapId} base layer`}>
-            <Button
-              type="button"
-              startIcon={<MapRoundedIcon sx={{ fontSize: 16 }} />}
-              onClick={() => setBaseKey("osm")}
-              sx={layerBtnSx(baseKey === "osm")}
-            >
-              Map
-            </Button>
-            <Button
-              type="button"
-              startIcon={<SatelliteAltRoundedIcon sx={{ fontSize: 16 }} />}
-              onClick={() => setBaseKey("satellite")}
-              sx={layerBtnSx(baseKey === "satellite")}
-            >
-              Satellite
-            </Button>
+            {BASE_OPTIONS.map(({ key, Icon }) => (
+              <Button
+                key={key}
+                type="button"
+                title={BASEMAPS[key].hint}
+                startIcon={<Icon sx={{ fontSize: 16 }} />}
+                onClick={() => setBaseKey(key)}
+                sx={layerBtnSx(baseKey === key)}
+              >
+                {BASEMAPS[key].label}
+              </Button>
+            ))}
           </ButtonGroup>
           {showMyLocation ? (
             <Button
@@ -695,12 +703,7 @@ export default function LocationPickerMap({
           scrollWheelZoom
           style={{ width: "100%", height: MAP_HEIGHT }}
         >
-          <TileLayer
-            attribution={tile.attribution}
-            url={tile.url}
-            maxZoom={22}
-            maxNativeZoom={tile.maxNativeZoom}
-          />
+          <BasemapLayer base={baseKey} maxZoom={22} />
           <FixSize />
           <Recenter
             lat={centerLat}
@@ -747,7 +750,11 @@ export default function LocationPickerMap({
             </Box>
           </Typography>
           <Typography sx={{ fontSize: "0.76rem", color: HOME.inkSoft, fontFamily: HOME.fontBody }}>
-            {baseKey === "satellite" ? "Satellite" : "Street map"}
+            {baseKey === "satellite"
+              ? "Satellite"
+              : baseKey === "detailed"
+                ? "Detailed map (OpenStreetMap)"
+                : "Street map"}
           </Typography>
         </Box>
         <Button

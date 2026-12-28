@@ -47,6 +47,7 @@ import {
   updateStoredUser,
 } from "../auth/sessionAuth";
 import { detectVehicleColorFromImage } from "../lib/detectVehicleColor";
+import { vehicleIconSrc } from "../utils/vehicleIcons.generated";
 
 const DOCUMENT_TYPES = [
   { value: "logbook", label: "Logbook" },
@@ -274,15 +275,31 @@ const catalogSelectMenuSx = {
   },
 };
 
-function CatalogOption({ primary, secondary, badge }) {
+function CatalogOption({ primary, secondary, badge, icon }) {
   return (
     <Stack
       direction="row"
       spacing={1}
-      alignItems="flex-start"
+      alignItems={icon ? "center" : "flex-start"}
       justifyContent="space-between"
       sx={{ width: "100%", minWidth: 0 }}
     >
+      {icon ? (
+        <Box
+          component="img"
+          src={icon}
+          alt=""
+          loading="lazy"
+          sx={{
+            width: 54,
+            height: 36,
+            flexShrink: 0,
+            objectFit: "contain",
+            borderRadius: 1,
+            bgcolor: HOME.sky,
+          }}
+        />
+      ) : null}
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography
           sx={{
@@ -1179,6 +1196,7 @@ export default function DriverSetup() {
     return (make?.models || []).map((m) => ({
       id: m.id,
       name: m.name,
+      make_name: make.name,
       body_style: m.body_style,
       vehicle_type_code: m.vehicle_type_code,
     }));
@@ -3809,6 +3827,7 @@ export default function DriverSetup() {
                     />
                   ) : (
                     <CatalogOption
+                      icon={vehicleIconSrc(o.make_name, o.name)}
                       primary={o.name}
                       secondary={[o.body_style, o.vehicle_type_code?.replace(/_/g, " ")]
                         .filter(Boolean)

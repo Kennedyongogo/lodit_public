@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
 import { sessionAuthHeaders } from "../../auth/sessionAuth";
+import { vehicleIconSrc } from "../../utils/vehicleIcons.generated";
 
 const PALETTE = {
   body: "#0B1F3A",
@@ -35,8 +36,40 @@ export function vehicleKindFromVehicle(vehicle) {
   return vehicleKindFromType(vehicle?.vehicle_type?.code, vehicle?.vehicle_type?.name);
 }
 
-/** Loads the signed-in driver's primary vehicle and returns its silhouette kind. */
-export async function fetchPrimaryVehicleKind() {
+// Representative art for custom vehicles that are not in the catalog.
+const TYPE_ICONS = {
+  boda_boda: ["Bajaj", "Boxer 150 HD"],
+  tuk_tuk: ["Bajaj", "RE Compact"],
+  matatu: ["Toyota", "Hiace Matatu"],
+  pickup: ["Toyota", "Hilux"],
+  van: ["Toyota", "Hiace"],
+  light_truck: ["Isuzu", "NPR"],
+  lorry: ["Isuzu", "FRR"],
+  trailer: ["Isuzu", "EXZ"],
+};
+
+/** Catalog icon for a registered vehicle, falling back to its type. */
+export function vehicleIconFromVehicle(vehicle) {
+  if (!vehicle) return null;
+  const exact = vehicleIconSrc(vehicle.make?.trim(), vehicle.model?.trim());
+  if (exact) return exact;
+  const fallback = TYPE_ICONS[vehicle.vehicle_type_code || vehicle.vehicle_type?.code];
+  return fallback ? vehicleIconSrc(...fallback) : null;
+}
+
+export const DEFAULT_VEHICLE_ICON = vehicleIconSrc(...TYPE_ICONS.van);
+
+export function pickPrimaryVehicle(vehicles = []) {
+  return (
+    vehicles.find((v) => vehicleIconSrc(v.make?.trim(), v.model?.trim())) ||
+    vehicles.find((v) => v.vehicle_type) ||
+    vehicles[0] ||
+    null
+  );
+}
+
+/** Loads the signed-in driver's primary vehicle. */
+export async function fetchPrimaryVehicle() {
   const res = await fetch("/api/drivers/me", {
     headers: sessionAuthHeaders({ json: false }),
   });
@@ -44,8 +77,7 @@ export async function fetchPrimaryVehicleKind() {
   const data = await res.json().catch(() => ({}));
   const vehicles =
     data?.data?.owned_transporters?.flatMap((t) => t.vehicles || []) || [];
-  if (!vehicles.length) return null;
-  return vehicleKindFromVehicle(vehicles.find((v) => v.vehicle_type) || vehicles[0]);
+  return pickPrimaryVehicle(vehicles);
 }
 
 /** Heading in degrees while the driver is actually moving; otherwise keeps last heading. */
@@ -81,7 +113,31 @@ export function vehicleSvg(kind) {
   </svg>`;
 }
 
-function buildVehicleIcon(kind, angleDeg) {
+/** Side-view art faces left; mirror it when travelling east. */
+function sideViewTransform(angleDeg, current = "scaleX(1)") {
+  const a = ((angleDeg % 360) + 360) % 360;
+  if (a > 15 && a < 165) return "scaleX(-1)";
+  if (a > 195 && a < 345) return "scaleX(1)";
+  return current;
+}
+
+function buildModelVehicleIcon(src, angleDeg) {
+  const w = 72;
+  const h = 48;
+  return L.divIcon({
+    className: "lodit-driver-vehicle-marker",
+    html: `<div style="position:relative;width:${w}px;height:${h}px;">
+      <div style="position:absolute;left:12px;right:12px;bottom:0;height:14px;border-radius:50%;background:rgba(241,90,34,.28);box-shadow:0 0 0 4px rgba(241,90,34,.14);"></div>
+      <img data-vehicle-flip src="${src}" alt="" draggable="false" style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;max-width:none;transform:${sideViewTransform(angleDeg)};filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 4px 4px rgba(8,22,43,.35));"/>
+    </div>`,
+    iconSize: [w, h],
+    iconAnchor: [w / 2, h - 7],
+    popupAnchor: [0, -(h - 7)],
+  });
+}
+
+function buildVehicleIcon(kind, angleDeg, iconSrc) {
+  if (iconSrc) return buildModelVehicleIcon(iconSrc, angleDeg);
   return L.divIcon({
     className: "lodit-driver-vehicle-marker",
     html: `<div style="position:relative;width:52px;height:52px;">
@@ -213,8 +269,11 @@ function setMarkerHeading(marker, angleRef, nextDeg) {
   const cur = angleRef.current;
   const diff = ((((nextDeg - cur) % 360) + 540) % 360) - 180;
   angleRef.current = cur + diff;
-  const el = marker?.getElement()?.querySelector("[data-vehicle-rot]");
+  const root = marker?.getElement();
+  const el = root?.querySelector("[data-vehicle-rot]");
   if (el) el.style.transform = `rotate(${angleRef.current}deg)`;
+  const flip = root?.querySelector("[data-vehicle-flip]");
+  if (flip) flip.style.transform = sideViewTransform(angleRef.current, flip.style.transform);
 }
 
 /**
@@ -226,6 +285,8 @@ export default function LiveVehicleMarker({
   latitude,
   longitude,
   kind = "van",
+  /** Catalog model icon URL; replaces the top-down silhouette when set. */
+  iconSrc = null,
   heading = 0,
   popupHtml = "",
   /** Glide duration between GPS fixes (ms). */
@@ -260,7 +321,7 @@ export default function LiveVehicleMarker({
   // Create the marker once per map instance.
   useEffect(() => {
     const marker = L.marker([latitude, longitude], {
-      icon: buildVehicleIcon(kind, angleRef.current),
+      icon: buildVehicleIcon(kind, angleRef.current, iconSrc),
       zIndexOffset: 1000,
       keyboard: false,
     }).addTo(map);
@@ -277,8 +338,8 @@ export default function LiveVehicleMarker({
   }, [map]);
 
   useEffect(() => {
-    markerRef.current?.setIcon(buildVehicleIcon(kind, angleRef.current));
-  }, [kind]);
+    markerRef.current?.setIcon(buildVehicleIcon(kind, angleRef.current, iconSrc));
+  }, [kind, iconSrc]);
 
   // External heading only when not road-following (road anim sets heading itself).
   useEffect(() => {

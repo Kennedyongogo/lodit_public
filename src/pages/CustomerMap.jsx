@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
+import {
+  MapContainer,
+  Marker,
+  CircleMarker,
+  Popup,
+  Polyline,
+  useMap,
+  useMapEvents,
+} from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useNavigate } from "react-router-dom";
@@ -16,11 +24,12 @@ import {
 import MyLocationRoundedIcon from "@mui/icons-material/MyLocationRounded";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import { HOME } from "../components/Home/homeShared";
+import BasemapLayer, { BasemapSwitch } from "../components/common/Basemap";
 import LiveVehicleMarker, {
   navigationDrawLine,
   navigationRouteLine,
-  vehicleKindFromType,
-  vehicleSvg,
+  DEFAULT_VEHICLE_ICON,
+  vehicleIconFromVehicle,
 } from "../components/common/LiveVehicleMarker";
 import {
   pickupPinIcon,
@@ -30,6 +39,7 @@ import {
 } from "../components/common/JobRoute";
 import { sessionAuthHeaders, getUser, hasSession } from "../auth/sessionAuth";
 import { getRealtimeSocket } from "../hooks/realtimeSocket";
+import { spreadDrivers, zoomIntoCluster } from "../utils/spreadMarkers";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
@@ -51,96 +61,63 @@ function bearingDeg(fromLat, fromLng, toLat, toLng) {
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
-const PERSON_3D_SVG = `
-  <svg viewBox="0 0 64 84" width="46" height="60" aria-hidden="true" style="overflow:visible;filter:drop-shadow(0 6px 10px rgba(8,22,43,0.34));">
-    <defs>
-      <radialGradient id="loditHead3d" cx="38%" cy="30%" r="68%">
-        <stop offset="0%" stop-color="#FFE0C2"/>
-        <stop offset="55%" stop-color="#F2B880"/>
-        <stop offset="100%" stop-color="#C8824B"/>
-      </radialGradient>
-      <linearGradient id="loditTorso3d" x1="18%" y1="0%" x2="88%" y2="100%">
-        <stop offset="0%" stop-color="#2D7DD2"/>
-        <stop offset="50%" stop-color="#1B5EA8"/>
-        <stop offset="100%" stop-color="#0B2E59"/>
-      </linearGradient>
-      <linearGradient id="loditLegs3d" x1="20%" y1="0%" x2="85%" y2="100%">
-        <stop offset="0%" stop-color="#1E3A5F"/>
-        <stop offset="100%" stop-color="#0B1F3A"/>
-      </linearGradient>
-      <radialGradient id="loditGroundShadow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="rgba(8,22,43,0.42)"/>
-        <stop offset="100%" stop-color="rgba(8,22,43,0)"/>
-      </radialGradient>
-    </defs>
-    <!-- Ground pulse ring & shadow -->
-    <ellipse cx="32" cy="76" rx="18" ry="6" fill="rgba(27,94,168,0.18)"/>
-    <ellipse cx="32" cy="76" rx="12" ry="4" fill="url(#loditGroundShadow)"/>
-    <!-- Legs (3D shaded) -->
-    <rect x="23" y="52" width="7.5" height="22" rx="3.75" fill="url(#loditLegs3d)"/>
-    <rect x="33.5" y="52" width="7.5" height="22" rx="3.75" fill="url(#loditLegs3d)"/>
-    <!-- Shoes -->
-    <ellipse cx="26.5" cy="74.5" rx="4.6" ry="2.4" fill="#0A1424"/>
-    <ellipse cx="37.5" cy="74.5" rx="4.6" ry="2.4" fill="#0A1424"/>
-    <!-- Torso (3D pill jacket) -->
-    <path d="M18 35c0-6.5 5.5-10 14-10s14 3.5 14 10v15c0 4.5-3.2 7.5-7.5 7.5h-13C21.2 57.5 18 54.5 18 50V35z" fill="url(#loditTorso3d)" stroke="#ffffff" stroke-width="1.5"/>
-    <!-- Specular highlight on torso -->
-    <path d="M23 31.5c2.2-1.8 5.5-2.7 9-2.7 1.8 0 3.5.3 5 .8" stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-linecap="round" fill="none"/>
-    <!-- 3D Head -->
-    <circle cx="32" cy="14.5" r="10.5" fill="url(#loditHead3d)" stroke="#ffffff" stroke-width="1.5"/>
-    <!-- Head highlight -->
-    <ellipse cx="28.5" cy="10.8" rx="3.2" ry="2" transform="rotate(-24 28.5 10.8)" fill="rgba(255,255,255,0.5)"/>
-  </svg>
-`;
-
-function escapeHtmlAttr(value = "") {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+function escapeAttr(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-const meIcon = new L.DivIcon({
-  className: "lodit-person-3d-marker",
-  html: `
-    <div style="width:46px;height:60px;display:flex;align-items:flex-end;justify-content:center;">
-      ${PERSON_3D_SVG}
-    </div>
-  `,
-  iconSize: [46, 60],
-  iconAnchor: [23, 56],
-  popupAnchor: [0, -52],
-});
-
-function createDriverVehicleIcon(imageUrl, vehicleType) {
-  const kind = vehicleKindFromType(vehicleType, vehicleType);
-  const safeSrc = imageUrl ? escapeHtmlAttr(imageUrl) : "";
-  const photoBadge = safeSrc
-    ? `<div style="position:relative;width:46px;height:46px;border-radius:12px;overflow:hidden;border:2.5px solid #ffffff;box-shadow:0 6px 14px rgba(8,22,43,0.32);background:#0B1F3A;margin-bottom:4px;">
-        <img src="${safeSrc}" alt="Vehicle" style="width:100%;height:100%;object-fit:cover;display:block;" />
-      </div>`
-    : "";
-
-  const totalHeight = safeSrc ? 102 : 52;
+/** Customer location pin: their profile photo, or an illustrated person. */
+function buildCustomerIcon(photo) {
+  const avatar = "/images/customer-avatar.svg";
+  const img = (src) =>
+    `<img src="${escapeAttr(src)}" alt="" draggable="false" onerror="this.style.display='none'" style="position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;"/>`;
   return new L.DivIcon({
-    className: "lodit-customer-vehicle-marker",
+    className: "lodit-customer-me-marker",
     html: `
-      <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:54px;height:${totalHeight}px;">
-        ${photoBadge}
-        <div style="position:relative;width:52px;height:52px;flex-shrink:0;">
-          <div style="position:absolute;inset:0;border-radius:50%;background:rgba(241,90,34,.18);box-shadow:0 0 0 5px rgba(241,90,34,.1);"></div>
-          <div style="position:absolute;left:4px;top:4px;width:44px;height:44px;filter:drop-shadow(0 6px 8px rgba(8,22,43,.35));">${vehicleSvg(kind)}</div>
+      <div style="position:relative;width:48px;height:58px;">
+        <span class="lodit-me-pulse"></span>
+        <span style="position:absolute;left:19px;top:49px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;background:#F15A22;border:2px solid #fff;box-shadow:0 1px 3px rgba(6,20,40,.4);"></span>
+        <div style="position:absolute;left:18px;top:34px;width:12px;height:12px;background:#0B1F3A;transform:rotate(45deg);border-radius:2px;"></div>
+        <div style="position:absolute;left:2px;top:0;width:44px;height:44px;box-sizing:border-box;border-radius:50%;background:#fff;padding:2px;border:2px solid #0B1F3A;box-shadow:0 6px 14px rgba(6,20,40,.35);">
+          <div style="position:relative;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#FFE6D6;">
+            ${img(avatar)}
+            ${photo ? img(photo) : ""}
+          </div>
         </div>
       </div>
     `,
-    iconSize: [54, totalHeight],
-    iconAnchor: [27, totalHeight - 26],
-    popupAnchor: [0, -(totalHeight - 16)],
+    iconSize: [48, 58],
+    iconAnchor: [24, 54],
+    popupAnchor: [0, -52],
   });
 }
 
-const defaultDriverIcon = createDriverVehicleIcon(null, "van");
+const vehicleIconFor = (vehicle) => vehicleIconFromVehicle(vehicle) || DEFAULT_VEHICLE_ICON;
+const driverIconCache = new Map();
+
+function driverVehicleIcon(vehicle, count = 1) {
+  const src = vehicleIconFor(vehicle);
+  const key = `${src}|${count}`;
+  if (driverIconCache.has(key)) return driverIconCache.get(key);
+  const w = 60;
+  const h = 40;
+  const badge =
+    count > 1
+      ? `<span style="position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:#0B1F3A;color:#fff;border:2px solid #fff;font:800 11px/16px sans-serif;text-align:center;">${count}</span>`
+      : "";
+  const icon = new L.DivIcon({
+    className: "lodit-customer-vehicle-marker",
+    html: `<div class="lodit-vehicle-motion">
+      <div style="position:absolute;left:9px;right:9px;bottom:0;height:12px;border-radius:50%;background:rgba(241,90,34,.28);box-shadow:0 0 0 3px rgba(241,90,34,.14);"></div>
+      <img src="${src}" alt="" draggable="false" style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;max-width:none;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 3px rgba(8,22,43,.35));"/>
+      ${badge}
+    </div>`,
+    iconSize: [w, h],
+    iconAnchor: [w / 2, h - 6],
+    popupAnchor: [0, -(h - 6)],
+  });
+  driverIconCache.set(key, icon);
+  return icon;
+}
 
 /** Follow pans to you but never lowers zoom, and only boosts once when follow turns on. */
 function FitToMe({ me, enabled }) {
@@ -188,9 +165,18 @@ function DriverMarkerPopup({ driver }) {
   const vehicle = driver.vehicle || null;
   const vehicleLabel = [vehicle?.make, vehicle?.model].filter(Boolean).join(" ");
   const typeLabel = vehicle?.vehicle_type || null;
+  const photo = mediaHref(vehicle?.image_url);
 
   return (
     <Box sx={{ minWidth: 185, maxWidth: 240, fontFamily: HOME.fontBody, color: HOME.navyDeep }}>
+      {photo ? (
+        <Box
+          component="img"
+          src={photo}
+          alt={vehicleLabel || "Vehicle"}
+          sx={{ display: "block", width: "100%", height: 96, objectFit: "cover", borderRadius: 1.5, mb: 1 }}
+        />
+      ) : null}
       <Box
         sx={{
           display: "inline-flex",
@@ -242,6 +228,171 @@ function DriverMarkerPopup({ driver }) {
         <Box sx={{ fontSize: "0.76rem", color: HOME.inkMuted, mt: 0.25 }}>{driver.phone}</Box>
       ) : null}
     </Box>
+  );
+}
+
+const LEG_STYLE = { color: "#16325A", weight: 1.5, opacity: 0.4, dashArray: "3 5" };
+
+function hashId(id) {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+/** A nearby vehicle that glides between GPS updates and idles gently when parked. */
+function GlidingVehicleMarker({ driver, position, hub, zoom }) {
+  const markerRef = useRef(null);
+  const legRef = useRef(null);
+  const [initialPosition] = useState(position);
+  const [initialLeg] = useState(() => [hub || position, position]);
+  const hubRef = useRef(hub);
+  hubRef.current = hub;
+  const seed = hashId(driver.id);
+  const facingRef = useRef(seed % 2 ? "scaleX(-1)" : "scaleX(1)");
+  const movingRef = useRef(false);
+  const motionRef = useRef(null);
+  const icon = driverVehicleIcon(driver.vehicle);
+
+  const gpsLat = Number(driver.latitude);
+  const gpsLng = Number(driver.longitude);
+  const [lat, lng] = position;
+
+  const paintFacing = useCallback(() => {
+    const root = markerRef.current?.getElement()?.querySelector(".lodit-vehicle-motion");
+    if (!root) return;
+    root.style.setProperty("--lodit-idle-ms", `${5000 + (seed % 3000)}ms`);
+    root.style.setProperty("--lodit-idle-delay", `-${seed % 5000}ms`);
+    root.classList.toggle("is-idle", !movingRef.current);
+    const img = root.querySelector("img");
+    if (img) img.style.transform = facingRef.current;
+  }, [seed]);
+
+  const place = useCallback((next) => {
+    markerRef.current?.setLatLng(next);
+    if (hubRef.current) legRef.current?.setLatLngs([hubRef.current, next]);
+  }, []);
+
+  useEffect(() => {
+    paintFacing();
+    const marker = markerRef.current;
+    if (marker) place(marker.getLatLng());
+  }, [icon, paintFacing, place, hub]);
+
+  useEffect(() => {
+    const marker = markerRef.current;
+    if (!marker) return;
+    const prev = motionRef.current;
+    const gps = L.latLng(gpsLat, gpsLng);
+    motionRef.current = { gps, zoom };
+    if (!prev) return;
+
+    const moved = prev.gps.distanceTo(gps);
+    const to = L.latLng(lat, lng);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (moved > 5) {
+      const dLng = gps.lng - prev.gps.lng;
+      const dLat = gps.lat - prev.gps.lat;
+      if (Math.abs(dLng) > Math.abs(dLat) * 0.35) {
+        facingRef.current = dLng > 0 ? "scaleX(-1)" : "scaleX(1)";
+      }
+    }
+
+    const from = marker.getLatLng();
+    if (prev.zoom !== zoom || reduced || moved > 5000 || from.distanceTo(to) < 0.5) {
+      cancelAnimationFrame(prev.frame);
+      movingRef.current = false;
+      place(to);
+      paintFacing();
+      return;
+    }
+
+    cancelAnimationFrame(prev.frame);
+    const travelling = moved > 5;
+    const duration = travelling ? PRESENCE_POLL_MS * 0.85 : 700;
+    const start = performance.now();
+    movingRef.current = travelling || movingRef.current;
+    paintFacing();
+    const state = motionRef.current;
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      place([from.lat + (to.lat - from.lat) * t, from.lng + (to.lng - from.lng) * t]);
+      if (t < 1) {
+        state.frame = requestAnimationFrame(step);
+      } else {
+        movingRef.current = false;
+        paintFacing();
+      }
+    };
+    state.frame = requestAnimationFrame(step);
+  }, [gpsLat, gpsLng, lat, lng, zoom, place, paintFacing]);
+
+  useEffect(() => () => {
+    cancelAnimationFrame(motionRef.current?.frame);
+    motionRef.current = null;
+  }, []);
+
+  return (
+    <>
+      {hub ? (
+        <Polyline
+          ref={legRef}
+          positions={initialLeg}
+          pathOptions={LEG_STYLE}
+          interactive={false}
+        />
+      ) : null}
+      <Marker ref={markerRef} position={initialPosition} icon={icon} zIndexOffset={300}>
+        <Popup minWidth={180} maxWidth={240}>
+          <DriverMarkerPopup driver={driver} />
+        </Popup>
+      </Marker>
+    </>
+  );
+}
+
+/** Nearby vehicles, fanned out where several share the same spot. */
+function NearbyVehicleMarkers({ drivers }) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+
+  const items = useMemo(
+    () => spreadDrivers(map, drivers),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [map, drivers, zoom]
+  );
+  const hubs = useMemo(() => {
+    const seen = new Map();
+    for (const item of items) if (item.hub) seen.set(item.hub.join(","), item.hub);
+    return [...seen.entries()];
+  }, [items]);
+
+  return (
+    <>
+      {hubs.map(([key, hub]) => (
+        <CircleMarker
+          key={`hub-${key}`}
+          center={hub}
+          radius={4}
+          interactive={false}
+          pathOptions={{ color: "#fff", weight: 2, fillColor: "#0B1F3A", fillOpacity: 0.85 }}
+        />
+      ))}
+      {items.map(({ key, driver, position, hub, cluster }) =>
+        cluster ? (
+          <Marker
+            key={key}
+            position={position}
+            icon={driverVehicleIcon(driver.vehicle, cluster.length)}
+            zIndexOffset={300}
+            eventHandlers={{ click: () => zoomIntoCluster(map, cluster) }}
+          />
+        ) : (
+          <GlidingVehicleMarker key={key} driver={driver} position={position} hub={hub} zoom={zoom} />
+        )
+      )}
+    </>
   );
 }
 
@@ -336,10 +487,13 @@ function TrackingCard({ item }) {
 export default function CustomerMap() {
   const navigate = useNavigate();
   const [user, setUser] = useState(() => getUser());
+  const [myPhoto, setMyPhoto] = useState(() => user?.profile_image_url || null);
+  const meIcon = useMemo(() => buildCustomerIcon(mediaHref(myPhoto)), [myPhoto]);
   const [drivers, setDrivers] = useState([]);
   const [meLocation, setMeLocation] = useState(null);
   const [geoError, setGeoError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [mapBase, setMapBase] = useState("map");
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [followMe, setFollowMe] = useState(true);
   const [followDriver, setFollowDriver] = useState(true);
@@ -483,6 +637,9 @@ export default function CustomerMap() {
       throw new Error(data.message || "Unable to load map presence");
     }
     setDrivers(data.data.drivers || []);
+    if (data.data.me && "profile_image_url" in data.data.me) {
+      setMyPhoto(data.data.me.profile_image_url || null);
+    }
     if (data.data.me?.latitude != null && data.data.me?.longitude != null) {
       setMeLocation({
         latitude: data.data.me.latitude,
@@ -572,32 +729,11 @@ export default function CustomerMap() {
   );
   const driverCount = nearbyDrivers.length;
 
-  const driverIcons = useMemo(() => {
-    const map = new Map();
-    for (const driver of drivers) {
-      const src = mediaHref(driver.vehicle?.image_url);
-      map.set(
-        driver.id,
-        createDriverVehicleIcon(src, driver.vehicle?.vehicle_type)
-      );
-    }
-    return map;
-  }, [drivers]);
-
-  const trackedIcons = useMemo(() => {
-    const map = new Map();
-    for (const item of tracking) {
-      const vehicle = item.driver?.vehicle;
-      map.set(
-        item.booking_id,
-        createDriverVehicleIcon(
-          mediaHref(vehicle?.image_url),
-          vehicle?.vehicle_type_code || vehicle?.vehicle_type_name
-        )
-      );
-    }
-    return map;
-  }, [tracking]);
+  // Fall back to the presence list when tracking data has no vehicle yet.
+  const vehicleByDriver = useMemo(
+    () => new Map(drivers.map((driver) => [driver.id, driver.vehicle])),
+    [drivers]
+  );
 
   return (
     <Box
@@ -633,12 +769,7 @@ export default function CustomerMap() {
               });
             }}
           >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              maxZoom={MAP_MAX_ZOOM}
-              maxNativeZoom={19}
-            />
+            <BasemapLayer base={mapBase} maxZoom={MAP_MAX_ZOOM} />
             <FitToMe me={meLocation} enabled={followMe && tracking.length === 0} />
             <FollowTrackedDriver
               tracking={tracking}
@@ -677,18 +808,7 @@ export default function CustomerMap() {
               </Marker>
             ) : null}
 
-            {nearbyDrivers.map((driver) => (
-              <Marker
-                key={driver.id}
-                position={[driver.latitude, driver.longitude]}
-                icon={driverIcons.get(driver.id) || defaultDriverIcon}
-                zIndexOffset={300}
-              >
-                <Popup minWidth={180} maxWidth={240}>
-                  <DriverMarkerPopup driver={driver} />
-                </Popup>
-              </Marker>
-            ))}
+            <NearbyVehicleMarkers drivers={nearbyDrivers} />
 
             {tracking.map((item) => {
               const toDropoff =
@@ -787,9 +907,8 @@ export default function CustomerMap() {
                   <LiveVehicleMarker
                     latitude={item.driver.latitude}
                     longitude={item.driver.longitude}
-                    kind={vehicleKindFromType(
-                      item.driver.vehicle?.vehicle_type_code,
-                      item.driver.vehicle?.vehicle_type_name
+                    iconSrc={vehicleIconFor(
+                      item.driver.vehicle || vehicleByDriver.get(item.driver.id)
                     )}
                     heading={
                       item.driver.heading ??
@@ -807,6 +926,10 @@ export default function CustomerMap() {
             })}
           </MapContainer>
         )}
+
+        {!loading ? (
+          <BasemapSwitch value={mapBase} onChange={setMapBase} sx={{ top: { xs: 88, md: 12 }, left: { xs: 12, md: 56 } }} />
+        ) : null}
 
         <Stack
           direction="row"

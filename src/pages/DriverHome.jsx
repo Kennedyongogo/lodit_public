@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, useMap } from "react-leaflet";
+import BasemapLayer from "../components/common/Basemap";
+import { BASEMAPS } from "../components/common/basemaps";
+import TerrainRoundedIcon from "@mui/icons-material/TerrainRounded";
 import "leaflet/dist/leaflet.css";
 import {
   Box,
@@ -30,6 +33,8 @@ import useDriverJobs from "../hooks/useDriverJobs";
 import { JobRouteLayer, useOfferRoutes } from "../components/common/JobRoute";
 import LiveVehicleMarker, {
   navigationRouteLine,
+  pickPrimaryVehicle,
+  vehicleIconFromVehicle,
   vehicleKindFromVehicle,
   useTravelHeading,
 } from "../components/common/LiveVehicleMarker";
@@ -42,17 +47,11 @@ import {
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
-const WORKSPACE_TILES = {
-  osm: {
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  },
-  satellite: {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attribution: "Tiles &copy; Esri",
-  },
-};
+const WORKSPACE_BASES = [
+  { key: "map", Icon: MapRoundedIcon },
+  { key: "detailed", Icon: TerrainRoundedIcon },
+  { key: "satellite", Icon: SatelliteAltRoundedIcon },
+];
 
 /** Zoom the card map to the live remaining route (refits when phase changes). */
 function FitJobRoute({ jobs, routes }) {
@@ -280,8 +279,9 @@ export default function DriverHome() {
   const [canReceiveJobs, setCanReceiveJobs] = useState(() =>
     Boolean(user?.driver_verified || user?.verification_status === "verified")
   );
-  const [mapBase, setMapBase] = useState("osm");
+  const [mapBase, setMapBase] = useState("map");
   const [vehicleKind, setVehicleKind] = useState("van");
+  const [vehicleIcon, setVehicleIcon] = useState(null);
 
   const { location, error: geoError, lastSyncedAt, online } = useLiveLocation({
     enabled: Boolean(user && hasSession()),
@@ -344,9 +344,9 @@ export default function DriverHome() {
     setHasLicense(Boolean(profile?.license_number));
     setHasBusiness(withBusiness);
     setHasVehicle(vehicles.length > 0);
-    setVehicleKind(
-      vehicleKindFromVehicle(vehicles.find((v) => v.vehicle_type) || vehicles[0])
-    );
+    const primaryVehicle = pickPrimaryVehicle(vehicles);
+    setVehicleKind(vehicleKindFromVehicle(primaryVehicle));
+    setVehicleIcon(vehicleIconFromVehicle(primaryVehicle));
     setHasCost(Boolean(withCost));
     setHasImage(withImage);
     setHasDocuments(withDocs);
@@ -496,7 +496,6 @@ export default function DriverHome() {
   const activeIndex = steps.findIndex((s) => !s.done);
   const sideSteps = steps.filter((s) => s.key === "photo" || s.key === "license");
   const bottomSteps = steps.filter((s) => s.key !== "photo" && s.key !== "license");
-  const activeTile = WORKSPACE_TILES[mapBase] || WORKSPACE_TILES.osm;
 
   return (
     <Box
@@ -839,48 +838,32 @@ export default function DriverHome() {
                     aria-label="Workspace map view"
                     sx={{ alignSelf: { xs: "stretch", sm: "flex-start" } }}
                   >
-                    <Button
-                      type="button"
-                      startIcon={<MapRoundedIcon sx={{ fontSize: 15 }} />}
-                      onClick={() => setMapBase("osm")}
-                      sx={{
-                        flex: { xs: 1, sm: "initial" },
-                        textTransform: "none",
-                        fontWeight: 700,
-                        fontSize: "0.76rem",
-                        px: 1.15,
-                        color: mapBase === "osm" ? "#fff" : HOME.navyDeep,
-                        bgcolor: mapBase === "osm" ? HOME.navyDeep : "#fff",
-                        borderColor: "rgba(11,31,58,0.16)",
-                        "&:hover": {
-                          bgcolor: mapBase === "osm" ? HOME.navyMid : "rgba(11,31,58,0.04)",
+                    {WORKSPACE_BASES.map(({ key, Icon }) => (
+                      <Button
+                        key={key}
+                        type="button"
+                        title={BASEMAPS[key].hint}
+                        startIcon={<Icon sx={{ fontSize: 15 }} />}
+                        onClick={() => setMapBase(key)}
+                        sx={{
+                          flex: { xs: 1, sm: "initial" },
+                          minWidth: 0,
+                          textTransform: "none",
+                          fontWeight: 700,
+                          fontSize: "0.76rem",
+                          px: 1.15,
+                          color: mapBase === key ? "#fff" : HOME.navyDeep,
+                          bgcolor: mapBase === key ? HOME.navyDeep : "#fff",
                           borderColor: "rgba(11,31,58,0.16)",
-                        },
-                      }}
-                    >
-                      Map
-                    </Button>
-                    <Button
-                      type="button"
-                      startIcon={<SatelliteAltRoundedIcon sx={{ fontSize: 15 }} />}
-                      onClick={() => setMapBase("satellite")}
-                      sx={{
-                        flex: { xs: 1, sm: "initial" },
-                        textTransform: "none",
-                        fontWeight: 700,
-                        fontSize: "0.76rem",
-                        px: 1.15,
-                        color: mapBase === "satellite" ? "#fff" : HOME.navyDeep,
-                        bgcolor: mapBase === "satellite" ? HOME.navyDeep : "#fff",
-                        borderColor: "rgba(11,31,58,0.16)",
-                        "&:hover": {
-                          bgcolor: mapBase === "satellite" ? HOME.navyMid : "rgba(11,31,58,0.04)",
-                          borderColor: "rgba(11,31,58,0.16)",
-                        },
-                      }}
-                    >
-                      Satellite
-                    </Button>
+                          "&:hover": {
+                            bgcolor: mapBase === key ? HOME.navyMid : "rgba(11,31,58,0.04)",
+                            borderColor: "rgba(11,31,58,0.16)",
+                          },
+                        }}
+                      >
+                        {BASEMAPS[key].label}
+                      </Button>
+                    ))}
                   </ButtonGroup>
                 </Box>
 
@@ -907,11 +890,7 @@ export default function DriverHome() {
                     scrollWheelZoom
                     style={{ width: "100%", height: "100%" }}
                   >
-                    <TileLayer
-                      url={activeTile.url}
-                      attribution={activeTile.attribution}
-                      maxZoom={19}
-                    />
+                    <BasemapLayer base={mapBase} maxZoom={19} />
                     <WorkspaceMapFixSize />
                     {activeJobs.map((job) => (
                       <JobRouteLayer key={`home-active-${job.id}`} job={job} route={activeRoutes[job.id]} />
@@ -922,6 +901,7 @@ export default function DriverHome() {
                         latitude={Number(location.latitude)}
                         longitude={Number(location.longitude)}
                         kind={vehicleKind}
+                        iconSrc={vehicleIcon}
                         heading={heading}
                         glideMs={3000}
                         routeLine={navigationRouteLine(

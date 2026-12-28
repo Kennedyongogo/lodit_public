@@ -465,3 +465,73 @@ button {
   background: linear-gradient(90deg, #0b1f3a 0%, #f15a22 100%) !important;
   height: 3px !important;
 }
+
+/* Customer location pin */
+.lodit-me-pulse {
+  position: absolute;
+  left: 12px;
+  top: 42px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(241, 90, 34, 0.35);
+  animation: lodit-me-pulse 2s ease-out infinite;
+}
+
+@keyframes lodit-me-pulse {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lodit-me-pulse {
+    animation: none;
+  }
+}
+
+/* Nearby vehicles on the customer live map */
+.lodit-vehicle-motion {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.lodit-vehicle-motion.is-idle {
+  animation: lodit-vehicle-idle var(--lodit-idle-ms, 6s) ease-in-out var(--lodit-idle-delay, 0s) infinite;
+}
+
+.lodit-vehicle-motion img {
+  transition: transform 0.35s ease;
+}
+
+@keyframes lodit-vehicle-idle {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-3px, -1px);
+  }
+  50% {
+    transform: translate(0, -1.5px);
+  }
+  75% {
+    transform: translate(3px, 0.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lodit-vehicle-motion.is-idle {
+    animation: none;
+  }
+  .lodit-vehicle-motion img {
+    transition: none;
+  }
+}

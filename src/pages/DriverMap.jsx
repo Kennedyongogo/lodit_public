@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { MapContainer, TileLayer, CircleMarker, useMap } from "react-leaflet";
+import { MapContainer, CircleMarker, useMap } from "react-leaflet";
+import BasemapLayer, { BasemapSwitch } from "../components/common/Basemap";
 import "leaflet/dist/leaflet.css";
 import { useNavigate } from "react-router-dom";
 import {
@@ -20,7 +21,9 @@ import SensorsRoundedIcon from "@mui/icons-material/SensorsRounded";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
 import LiveVehicleMarker, {
-  fetchPrimaryVehicleKind,
+  fetchPrimaryVehicle,
+  vehicleIconFromVehicle,
+  vehicleKindFromVehicle,
   navigationRouteLine,
   useTravelHeading,
 } from "../components/common/LiveVehicleMarker";
@@ -54,6 +57,7 @@ export default function DriverMap() {
   const [user, setUser] = useState(() => getUser());
   const [followMe, setFollowMe] = useState(true);
   const [ready, setReady] = useState(false);
+  const [mapBase, setMapBase] = useState("map");
 
   const { location, error, lastSyncedAt, online } = useLiveLocation({
     enabled: Boolean(user && hasSession()),
@@ -94,6 +98,7 @@ export default function DriverMap() {
 
   const heading = useTravelHeading(location);
   const [vehicleKind, setVehicleKind] = useState("van");
+  const [vehicleIcon, setVehicleIcon] = useState(null);
   /** On-road display position from LiveVehicleMarker (Uber driver follow-cam). */
   const [displayPos, setDisplayPos] = useState(null);
   const { offers, active, refresh } = useDriverJobs({ enabled: ready });
@@ -118,9 +123,11 @@ export default function DriverMap() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchPrimaryVehicleKind()
-      .then((kind) => {
-        if (!cancelled && kind) setVehicleKind(kind);
+    fetchPrimaryVehicle()
+      .then((vehicle) => {
+        if (cancelled || !vehicle) return;
+        setVehicleKind(vehicleKindFromVehicle(vehicle));
+        setVehicleIcon(vehicleIconFromVehicle(vehicle));
       })
       .catch(() => {});
     return () => {
@@ -349,12 +356,7 @@ export default function DriverMap() {
               event.target.on("dragstart", () => setFollowMe(false));
             }}
           >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              maxZoom={MAP_MAX_ZOOM}
-              maxNativeZoom={19}
-            />
+            <BasemapLayer base={mapBase} maxZoom={MAP_MAX_ZOOM} />
             <FollowMe location={followTarget} enabled={followMe} />
 
             {location ? (
@@ -375,6 +377,7 @@ export default function DriverMap() {
                   latitude={location.latitude}
                   longitude={location.longitude}
                   kind={vehicleKind}
+                  iconSrc={vehicleIcon}
                   heading={displayPos?.heading ?? heading}
                   glideMs={5500}
                   maxSnapOffsetM={220}
@@ -399,6 +402,10 @@ export default function DriverMap() {
             ))}
           </MapContainer>
         )}
+
+        {ready || location ? (
+          <BasemapSwitch value={mapBase} onChange={setMapBase} sx={{ top: { xs: 88, lg: 12 }, left: { xs: 12, lg: 56 } }} />
+        ) : null}
 
         <JobRouteSummaries jobs={active} routes={activeRoutes} onJobChanged={refresh} />
 
