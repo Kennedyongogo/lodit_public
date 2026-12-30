@@ -4,13 +4,11 @@ function userId() {
   return getUser()?.id || null;
 }
 
-function badgeKey() {
-  const id = userId();
+function badgeKey(id = userId()) {
   return id ? `lodit-notif-badge:v1:${id}` : null;
 }
 
-function listKey() {
-  const id = userId();
+function listKey(id = userId()) {
   return id ? `lodit-notif-list:v1:${id}` : null;
 }
 
@@ -30,8 +28,8 @@ export function readCachedBadge() {
   }
 }
 
-export function writeCachedBadge(data) {
-  const key = badgeKey();
+export function writeCachedBadge(data, id) {
+  const key = badgeKey(id);
   if (!key || !data) return;
   try {
     sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
@@ -54,8 +52,8 @@ export function readCachedNotificationList() {
   }
 }
 
-export function writeCachedNotificationList(rows) {
-  const key = listKey();
+export function writeCachedNotificationList(rows, id) {
+  const key = listKey(id);
   if (!key) return;
   try {
     sessionStorage.setItem(
@@ -78,13 +76,14 @@ export function clearNotificationCaches() {
   }
 }
 
-let badgeInflight = null;
-let listInflight = null;
+const badgeInflight = new Map();
+const listInflight = new Map();
 
 /** Lean header badge — counts only. */
 export async function fetchNotificationBadge() {
-  if (badgeInflight) return badgeInflight;
-  badgeInflight = (async () => {
+  const id = userId();
+  if (badgeInflight.has(id)) return badgeInflight.get(id);
+  const request = (async () => {
     const res = await fetch("/api/notifications/badge", {
       headers: sessionAuthHeaders({ json: false }),
     });
@@ -97,18 +96,20 @@ export async function fetchNotificationBadge() {
       open_offers: Number(body.data?.open_offers || 0),
       badge_count: Number(body.data?.badge_count || 0),
     };
-    writeCachedBadge(data);
+    writeCachedBadge(data, id);
     return data;
   })().finally(() => {
-    badgeInflight = null;
+    badgeInflight.delete(id);
   });
-  return badgeInflight;
+  badgeInflight.set(id, request);
+  return request;
 }
 
 /** Recent notifications for the jobs page list. */
 export async function fetchNotificationList({ limit = 40 } = {}) {
-  if (listInflight) return listInflight;
-  listInflight = (async () => {
+  const id = userId();
+  if (listInflight.has(id)) return listInflight.get(id);
+  const request = (async () => {
     const params = new URLSearchParams({ limit: String(limit) });
     const res = await fetch(`/api/notifications?${params}`, {
       headers: sessionAuthHeaders({ json: false }),
@@ -118,10 +119,11 @@ export async function fetchNotificationList({ limit = 40 } = {}) {
       throw new Error(body.message || "Could not load notifications");
     }
     const rows = body.data || [];
-    writeCachedNotificationList(rows);
+    writeCachedNotificationList(rows, id);
     return rows;
   })().finally(() => {
-    listInflight = null;
+    listInflight.delete(id);
   });
-  return listInflight;
+  listInflight.set(id, request);
+  return request;
 }

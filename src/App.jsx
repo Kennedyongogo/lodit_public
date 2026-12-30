@@ -12,7 +12,13 @@ import "./App.css";
 import React, { Suspense, lazy } from "react";
 import PublicHeader from "./components/Header/PublicHeader";
 import PrivateHeader from "./components/Header/PrivateHeader";
-import { getUser, hasSession } from "./auth/sessionAuth";
+import {
+  getActiveRole,
+  getToken,
+  getUser,
+  hasSession,
+  resolveRoleFromPath,
+} from "./auth/sessionAuth";
 
 function RouteSkeleton() {
   return (
@@ -78,8 +84,27 @@ function ScrollToTop() {
 
 function AppLayout() {
   const location = useLocation();
+  const [, refreshSession] = React.useReducer((n) => n + 1, 0);
   const authUser = getUser();
   const hasToken = hasSession();
+  const pathRole = resolveRoleFromPath(location.pathname);
+  const activeRole = getActiveRole();
+  const activeToken = getToken();
+
+  // Keep this tab in step when another tab signs in or out.
+  React.useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key && !event.key.startsWith("lodit_session_")) return;
+      if (pathRole && getToken(pathRole) !== activeToken) {
+        if (getToken(pathRole)) window.location.reload();
+        else window.location.replace(`/login?as=${pathRole}`);
+        return;
+      }
+      refreshSession();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [pathRole, activeToken]);
   const isDriverSession =
     hasToken && (authUser?.role === "driver" || authUser?.role === "admin");
   const isCustomerSession =
@@ -112,12 +137,12 @@ function AppLayout() {
   return (
     <>
       <ScrollToTop />
-      {showPrivateHeader ? <PrivateHeader /> : null}
+      {showPrivateHeader ? <PrivateHeader key={activeRole} /> : null}
       {showPublicHeader ? <PublicHeader /> : null}
       {authUser?.role !== "admin" ? (
         <Suspense fallback={null}>
           <LoditAssistant
-            key={assistantIsMember ? "member" : "guest"}
+            key={assistantIsMember ? `${activeRole}:${authUser.id}` : "guest"}
             guest={!assistantIsMember}
           />
         </Suspense>
@@ -127,7 +152,7 @@ function AppLayout() {
         sx={{ flex: 1, width: "100%", maxWidth: "100%", minWidth: 0, overflowX: "hidden" }}
       >
         <Suspense fallback={<RouteSkeleton />}>
-          <Routes>
+          <Routes key={pathRole || "public"}>
             <Route path="/" element={<Home />} />
             <Route
               path="/about-us"

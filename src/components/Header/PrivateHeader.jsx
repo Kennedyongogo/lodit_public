@@ -29,7 +29,9 @@ import {
   Menu as MenuIcon,
   ReceiptLongRounded,
   RequestQuoteRounded,
+  PersonAddAlt1Rounded,
   SettingsRounded,
+  SwapHorizRounded,
 } from "@mui/icons-material";
 import { sessionLogout } from "../../utils/sessionLogout";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -37,7 +39,12 @@ import BrandLogoMark from "../common/BrandLogoMark";
 import DispatchBell from "../driver/DispatchBell";
 import { disconnectRealtime } from "../../hooks/realtimeSocket";
 import { BRAND as BRAND_SHARED } from "../../brand";
-import { getUser } from "../../auth/sessionAuth";
+import {
+  getActiveRole,
+  getUser,
+  listSignedInRoles,
+  switchToRole,
+} from "../../auth/sessionAuth";
 
 const BRAND = {
   ...BRAND_SHARED,
@@ -61,15 +68,20 @@ export default function PrivateHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileAnchor, setProfileAnchor] = useState(null);
   const [authUser, setAuthUser] = useState(() => getUser());
+  const [signedInRoles, setSignedInRoles] = useState(() => listSignedInRoles());
 
   useEffect(() => {
     setAuthUser(getUser());
+    setSignedInRoles(listSignedInRoles());
     setMobileOpen(false);
     setProfileAnchor(null);
   }, [location.pathname]);
 
   useEffect(() => {
-    const refreshUser = () => setAuthUser(getUser());
+    const refreshUser = () => {
+      setAuthUser(getUser());
+      setSignedInRoles(listSignedInRoles());
+    };
     window.addEventListener("lodit-auth-user", refreshUser);
     window.addEventListener("storage", refreshUser);
     return () => {
@@ -161,9 +173,34 @@ export default function PrivateHeader() {
     (Boolean(authUser?.driver_verified) ||
       authUser?.verification_status === "verified");
 
+  const currentRole = getActiveRole() || "customer";
+  const otherRole = currentRole === "driver" ? "customer" : "driver";
+  const otherSignedIn = signedInRoles.includes(otherRole);
+  const otherUser = otherSignedIn ? getUser(otherRole) : null;
+  const switchLabel = otherSignedIn
+    ? `Switch to ${otherRole}`
+    : `Sign in as ${otherRole}`;
+  const switchIcon = otherSignedIn ? (
+    <SwapHorizRounded fontSize="small" />
+  ) : (
+    <PersonAddAlt1Rounded fontSize="small" />
+  );
+
+  const handleSwitchRole = () => {
+    setProfileAnchor(null);
+    setMobileOpen(false);
+    if (listSignedInRoles().includes(otherRole)) {
+      disconnectRealtime();
+      switchToRole(otherRole);
+      return;
+    }
+    const from = encodeURIComponent(location.pathname + location.search);
+    navigate(`/login?as=${otherRole}&from=${from}`);
+  };
+
   const handleLogout = async () => {
     disconnectRealtime();
-    await sessionLogout();
+    await sessionLogout(currentRole);
     setAuthUser(null);
     setMobileOpen(false);
     setProfileAnchor(null);
@@ -429,6 +466,34 @@ export default function PrivateHeader() {
           <SettingsRounded fontSize="small" />
           Settings
         </MenuItem>
+        <MenuItem
+          onClick={handleSwitchRole}
+          sx={{
+            gap: 1,
+            fontWeight: 700,
+            color: BRAND.navyDeep,
+            py: 1.15,
+            "&:hover": { color: BRAND.gold, bgcolor: "rgba(241,90,34,0.08)" },
+          }}
+        >
+          {switchIcon}
+          <Box sx={{ minWidth: 0 }}>
+            {switchLabel}
+            <Typography
+              sx={{
+                fontSize: "0.75rem",
+                color: "rgba(12, 35, 64, 0.65)",
+                maxWidth: 220,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {otherSignedIn
+                ? otherUser?.full_name || otherUser?.email
+                : `Keeps this ${currentRole} account signed in`}
+            </Typography>
+          </Box>
+        </MenuItem>
         <Divider sx={{ my: 0.5, borderColor: BRAND.surfaceBorder }} />
         <MenuItem
           onClick={handleLogout}
@@ -555,6 +620,44 @@ export default function PrivateHeader() {
                 </ListItem>
               );
             })}
+            <ListItem
+              dense
+              role="button"
+              tabIndex={0}
+              onClick={handleSwitchRole}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleSwitchRole();
+                }
+              }}
+              sx={{
+                cursor: "pointer",
+                borderRadius: "12px",
+                py: 1,
+                px: 1.5,
+                mt: 0.5,
+                transition: "all 0.3s ease",
+                "&:hover": {
+                  backgroundColor: `${BRAND.gold}15`,
+                  transform: "translateX(8px)",
+                },
+              }}
+            >
+              <ListItemIcon sx={{ color: BRAND.gold, minWidth: 32 }}>
+                {switchIcon}
+              </ListItemIcon>
+              <ListItemText
+                primary={switchLabel}
+                secondary={otherSignedIn ? otherUser?.full_name || otherUser?.email : null}
+                primaryTypographyProps={{
+                  fontSize: { xs: "0.9rem", sm: "1rem" },
+                  fontWeight: 700,
+                  color: BRAND.navy,
+                }}
+                secondaryTypographyProps={{ noWrap: true, fontSize: "0.75rem" }}
+              />
+            </ListItem>
             <ListItem
               dense
               onClick={handleLogout}

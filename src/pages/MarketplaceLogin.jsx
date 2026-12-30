@@ -38,7 +38,7 @@ import {
   InfoOutlined,
 } from "@mui/icons-material";
 import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
-import { saveSession } from "../auth/sessionAuth";
+import { listSignedInRoles, saveSession, switchToRole } from "../auth/sessionAuth";
 
 const LOGIN_CIRCLE_LEFT = "/images/services/real/marketplace-booking.jpg";
 const LOGIN_CIRCLE_RIGHT = "/images/services/real/delivery-management.jpg";
@@ -239,9 +239,16 @@ export default function MarketplaceLogin() {
       const user = data.user;
       // Role-scoped session: signing in as a driver does not wipe a customer
       // session in the same browser (and vice versa). Admin portal is separate.
-      saveSession(user, token);
+      const signedInRole = saveSession(user, token);
+      const otherRole = signedInRole === "driver" ? "customer" : "driver";
+      const otherStaysSignedIn = listSignedInRoles().includes(otherRole);
 
       showToast(`Welcome back, ${user.full_name || "there"}`, "success");
+
+      if (otherStaysSignedIn) {
+        window.setTimeout(() => switchToRole(signedInRole, { replace: true }), 700);
+        return;
+      }
 
       const nextPath =
         user.role === "driver"
@@ -290,7 +297,9 @@ export default function MarketplaceLogin() {
       );
 
       navigate(
-        `/login?email=${encodeURIComponent(identifier.trim().toLowerCase())}`,
+        `/login?${preserveFromInParams(
+          new URLSearchParams({ email: identifier.trim().toLowerCase() })
+        )}`,
         { replace: true }
       );
       setPassword("");

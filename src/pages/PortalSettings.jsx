@@ -11,7 +11,6 @@ import {
   CircularProgress,
   IconButton,
   InputAdornment,
-  LinearProgress,
   Snackbar,
   Stack,
   TextField,
@@ -80,6 +79,12 @@ function initialsFromName(name = "") {
     .toUpperCase();
 }
 
+const NAVY_BAND = "linear-gradient(120deg, #0B1F3A 0%, #163E78 70%, #2563B8 100%)";
+const TINT = "#F3F7FD";
+const TINT_LINE = "#DCE7F5";
+const BLUE = "#2563B8";
+const CARD_PX = { xs: 2, sm: 2.5, md: 2, lg: 2.75 };
+
 function PasswordCriterion({ met, label }) {
   return (
     <Chip
@@ -88,7 +93,7 @@ function PasswordCriterion({ met, label }) {
         met ? (
           <CheckRoundedIcon sx={{ fontSize: "14px !important" }} />
         ) : (
-          <CloseRoundedIcon sx={{ fontSize: "14px !important" }} />
+          <CloseRoundedIcon sx={{ fontSize: "13px !important" }} />
         )
       }
       label={label}
@@ -96,10 +101,12 @@ function PasswordCriterion({ met, label }) {
         fontFamily: HOME.fontBody,
         fontSize: "0.7rem",
         fontWeight: 650,
-        height: 26,
-        bgcolor: met ? "rgba(21,128,61,0.1)" : "rgba(11,31,58,0.04)",
+        height: 24,
+        borderRadius: 0,
+        transition: "background-color 0.2s ease, color 0.2s ease",
+        bgcolor: met ? "rgba(21,128,61,0.1)" : "#fff",
         color: met ? "#15803d" : HOME.inkSoft,
-        border: `1px solid ${met ? "rgba(21,128,61,0.22)" : "rgba(11,31,58,0.08)"}`,
+        border: `1px solid ${met ? "rgba(21,128,61,0.25)" : TINT_LINE}`,
         "& .MuiChip-icon": { color: "inherit", ml: 0.5 },
       }}
     />
@@ -109,11 +116,12 @@ function PasswordCriterion({ met, label }) {
 function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, fill = true }) {
   return (
     <Box
-      component={motion.div}
+      component={motion.section}
       variants={fadeUp}
       custom={delay}
       initial="hidden"
       animate="visible"
+      aria-label={title}
       sx={{
         width: "100%",
         maxWidth: "100%",
@@ -121,10 +129,8 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, f
         height: fill ? "100%" : "auto",
         minHeight: { md: 0 },
         boxSizing: "border-box",
-        borderRadius: "14px",
+        borderRadius: 0,
         bgcolor: "#fff",
-        border: `1px solid ${HOME.border}`,
-        boxShadow: "0 14px 36px -18px rgba(11,31,58,0.14)",
         overflow: "hidden",
         display: "flex",
         flexDirection: "column",
@@ -132,39 +138,53 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, f
     >
       <Box
         sx={{
-          px: { xs: 2, sm: 1.15 },
-          py: { xs: 1.5, sm: 0.9 },
-          borderBottom: `1px solid ${HOME.border}`,
-          background: `linear-gradient(135deg, ${HOME.warmWhite} 0%, #fff 100%)`,
+          px: CARD_PX,
+          py: { xs: 1.75, md: 1.5 },
+          background: NAVY_BAND,
+          borderBottom: `3px solid ${HOME.gold}`,
           flexShrink: 0,
+          position: "relative",
+          overflow: "hidden",
+          "&::after": {
+            content: '""',
+            position: "absolute",
+            right: -30,
+            top: -50,
+            width: 130,
+            height: 130,
+            borderRadius: "50%",
+            border: "1px solid rgba(255,255,255,0.14)",
+            boxShadow: "0 0 0 22px rgba(255,255,255,0.04)",
+            pointerEvents: "none",
+          },
         }}
       >
-        <Stack direction="row" spacing={1.15} alignItems="center">
+        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ position: "relative", zIndex: 1 }}>
           <Box
             sx={{
-              width: { xs: 40, md: 34 },
-              height: { xs: 40, md: 34 },
-              borderRadius: "12px",
+              width: 40,
+              height: 40,
               display: "grid",
               placeItems: "center",
-              background: HOME.goldGradient,
-              color: "#fff",
-              boxShadow: "0 6px 16px rgba(241,90,34,0.28)",
+              bgcolor: "rgba(255,255,255,0.12)",
+              border: "1px solid rgba(255,255,255,0.2)",
+              color: HOME.goldMuted,
               flexShrink: 0,
-              "& .MuiSvgIcon-root": { fontSize: { xs: "1.2rem", md: "1.05rem" } },
+              "& .MuiSvgIcon-root": { fontSize: "1.25rem" },
             }}
           >
             {icon}
           </Box>
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography
+              component="h2"
               sx={{
                 fontFamily: HOME.fontDisplay,
                 fontWeight: 800,
-                fontSize: { xs: "1.02rem", md: "1rem" },
-                color: HOME.navyDeep,
+                fontSize: "1.08rem",
+                color: "#fff",
                 letterSpacing: "-0.02em",
-                lineHeight: 1.2,
+                lineHeight: 1.25,
               }}
             >
               {title}
@@ -173,8 +193,8 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, f
               <Typography
                 sx={{
                   fontSize: "0.78rem",
-                  color: HOME.inkMuted,
-                  mt: 0.2,
+                  color: "#C9D8EE",
+                  mt: 0.15,
                   lineHeight: 1.35,
                   overflowWrap: "anywhere",
                 }}
@@ -187,9 +207,13 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, f
       </Box>
       <Box
         sx={{
-          p: { xs: 2, sm: 1.25 },
+          px: CARD_PX,
+          py: { xs: 2, md: 1.75 },
           flex: fill ? 1 : "none",
           minHeight: 0,
+          overflowY: { md: "auto" },
+          overflowX: "hidden",
+          scrollbarWidth: "thin",
           display: "flex",
           flexDirection: "column",
         }}
@@ -199,10 +223,10 @@ function SettingsSection({ icon, title, subtitle, children, footer, delay = 0, f
       {footer ? (
         <Box
           sx={{
-            px: { xs: 2, sm: 1.15 },
-            py: { xs: 1.35, sm: 0.85 },
-            borderTop: `1px solid ${HOME.border}`,
-            bgcolor: HOME.warmWhite,
+            px: CARD_PX,
+            py: { xs: 1.5, md: 1.25 },
+            borderTop: `1px solid ${TINT_LINE}`,
+            bgcolor: TINT,
             display: "flex",
             justifyContent: { xs: "stretch", sm: "flex-end" },
             flexShrink: 0,
@@ -229,28 +253,31 @@ function PrivacyAction({
 }) {
   const tones = {
     default: {
-      iconBg: "rgba(11,31,58,0.07)",
-      iconColor: HOME.navyDeep,
-      btnColor: HOME.navyDeep,
-      btnBorder: "rgba(11,31,58,0.22)",
+      accent: BLUE,
+      iconBg: "rgba(37,99,184,0.1)",
+      iconColor: BLUE,
+      btnColor: "#163E78",
+      btnBorder: "rgba(37,99,184,0.35)",
       btnBg: "#fff",
-      btnHover: "rgba(11,31,58,0.05)",
+      btnHover: BLUE,
     },
     success: {
+      accent: "#15803d",
       iconBg: "rgba(22,163,74,0.1)",
       iconColor: "#15803d",
       btnColor: "#15803d",
-      btnBorder: "rgba(22,163,74,0.35)",
-      btnBg: "rgba(22,163,74,0.06)",
-      btnHover: "rgba(22,163,74,0.12)",
+      btnBorder: "rgba(22,163,74,0.4)",
+      btnBg: "#fff",
+      btnHover: "#15803d",
     },
     danger: {
+      accent: "#c62828",
       iconBg: "rgba(198,40,40,0.08)",
       iconColor: "#c62828",
       btnColor: "#c62828",
-      btnBorder: "rgba(198,40,40,0.35)",
-      btnBg: "rgba(198,40,40,0.05)",
-      btnHover: "rgba(198,40,40,0.1)",
+      btnBorder: "rgba(198,40,40,0.38)",
+      btnBg: "#fff",
+      btnHover: "#c62828",
     },
   };
   const t = tones[tone] || tones.default;
@@ -258,31 +285,28 @@ function PrivacyAction({
   return (
     <Box
       sx={{
-        p: { xs: 1.5, sm: 1.35 },
-        borderRadius: "14px",
-        border: `1px solid ${HOME.border}`,
-        bgcolor: HOME.warmWhite,
+        p: { xs: 1.75, sm: 1.5 },
+        borderRadius: 0,
+        border: `1px solid ${TINT_LINE}`,
+        borderLeft: `3px solid ${t.accent}`,
+        bgcolor: TINT,
         display: "flex",
         flexDirection: stacked ? "column" : { xs: "column", sm: "row" },
         alignItems: stacked ? "stretch" : { xs: "stretch", sm: "center" },
         justifyContent: stacked ? "space-between" : "flex-start",
-        gap: 1.35,
-        flex: stacked ? 1 : "none",
-        minHeight: stacked ? 0 : "auto",
-        transition: "border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease",
+        gap: 1.25,
+        transition: "background-color 0.2s ease, box-shadow 0.2s ease",
         "&:hover": {
-          borderColor: "rgba(11,31,58,0.16)",
-          boxShadow: "0 10px 22px -14px rgba(11,31,58,0.24)",
-          transform: "translateY(-2px)",
+          bgcolor: "#fff",
+          boxShadow: "0 10px 24px -16px rgba(11,31,58,0.35)",
         },
       }}
     >
-      <Stack direction="row" spacing={1.25} alignItems="flex-start" sx={{ flex: 1, minWidth: 0 }}>
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
         <Box
           sx={{
-            width: 38,
-            height: 38,
-            borderRadius: "11px",
+            width: 40,
+            height: 40,
             display: "grid",
             placeItems: "center",
             bgcolor: t.iconBg,
@@ -296,14 +320,14 @@ function PrivacyAction({
           <Typography
             sx={{
               fontWeight: 800,
-              fontSize: "0.9rem",
+              fontSize: "0.92rem",
               color: HOME.navyDeep,
               letterSpacing: "-0.01em",
             }}
           >
             {title}
           </Typography>
-          <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.25, lineHeight: 1.45 }}>
+          <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.2, lineHeight: 1.4 }}>
             {description}
           </Typography>
         </Box>
@@ -319,16 +343,17 @@ function PrivacyAction({
           textTransform: "none",
           fontWeight: 750,
           fontSize: "0.82rem",
-          borderRadius: "10px",
+          borderRadius: 0,
           px: 1.75,
-          py: 0.85,
+          py: 0.75,
           minWidth: { sm: 148 },
           color: t.btnColor,
           borderColor: t.btnBorder,
           bgcolor: t.btnBg,
           "&:hover": {
-            borderColor: t.btnColor,
+            borderColor: t.btnHover,
             bgcolor: t.btnHover,
+            color: "#fff",
           },
           ...(settled
             ? {
@@ -445,15 +470,15 @@ function PrivacyDataCard({ privacyFrom, delay = 3, stacked = false, band = false
       delay={delay}
       icon={<ShieldOutlinedIcon />}
       title="Privacy"
-      subtitle="Your data"
+      subtitle="Manage your personal data"
       fill
     >
-      <Stack spacing={{ xs: 1.35, sm: 1.15 }} sx={{ flex: 1, minHeight: 0, height: "100%" }}>
+      <Stack spacing={1.5} sx={{ flex: "1 0 auto" }}>
         <Box
           sx={{
             px: 1.5,
-            py: { xs: 1.25, md: 0.7 },
-            borderRadius: "12px",
+            py: 0.75,
+            borderRadius: 0,
             bgcolor: "rgba(241,90,34,0.06)",
             border: "1px solid rgba(241,90,34,0.18)",
             display: "flex",
@@ -476,7 +501,7 @@ function PrivacyDataCard({ privacyFrom, delay = 3, stacked = false, band = false
               textTransform: "none",
               fontWeight: 750,
               color: HOME.gold,
-              borderRadius: "10px",
+              borderRadius: 0,
               px: 1.25,
               "&:hover": { bgcolor: "rgba(241,90,34,0.1)" },
             }}
@@ -486,7 +511,7 @@ function PrivacyDataCard({ privacyFrom, delay = 3, stacked = false, band = false
         </Box>
 
         {error ? (
-          <Alert severity="error" onClose={() => setError("")} sx={{ borderRadius: "12px" }}>
+          <Alert severity="error" onClose={() => setError("")} sx={{ borderRadius: 0 }}>
             {error}
           </Alert>
         ) : null}
@@ -495,10 +520,9 @@ function PrivacyDataCard({ privacyFrom, delay = 3, stacked = false, band = false
           sx={{
             display: "grid",
             gridTemplateColumns: band ? { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" } : "1fr",
-            gridTemplateRows: stacked ? "repeat(3, minmax(0, 1fr))" : undefined,
-            gap: 1,
+            gridAutoRows: stacked ? "minmax(min-content, 1fr)" : undefined,
+            gap: 1.25,
             flex: 1,
-            minHeight: 0,
           }}
         >
         <PrivacyAction
@@ -568,7 +592,7 @@ function PrivacyDataCard({ privacyFrom, delay = 3, stacked = false, band = false
             fontFamily: HOME.fontBody,
             fontWeight: 650,
             fontSize: "0.88rem",
-            borderRadius: "12px",
+            borderRadius: 0,
             boxShadow: "0 12px 28px rgba(7,20,38,0.28)",
           },
         }}
@@ -922,39 +946,56 @@ export default function PortalSettings() {
 
   const fieldSx = {
     "& .MuiOutlinedInput-root": {
-      borderRadius: "12px",
-      bgcolor: "#fff",
+      borderRadius: 0,
+      bgcolor: TINT,
       fontFamily: HOME.fontBody,
-      transition: "box-shadow 0.2s ease, border-color 0.2s ease",
-      "& fieldset": { borderColor: "rgba(11,31,58,0.12)" },
-      "&:hover fieldset": { borderColor: "rgba(11,31,58,0.28)" },
+      transition: "box-shadow 0.2s ease, background-color 0.2s ease",
+      "& fieldset": { borderColor: TINT_LINE },
+      "&:hover fieldset": { borderColor: "rgba(37,99,184,0.5)" },
       "&.Mui-focused": {
-        boxShadow: "0 0 0 3px rgba(241,90,34,0.14)",
-        "& fieldset": { borderColor: HOME.gold, borderWidth: 1.5 },
+        bgcolor: "#fff",
+        boxShadow: "0 0 0 3px rgba(37,99,184,0.14)",
+        "& fieldset": { borderColor: BLUE, borderWidth: 1.5 },
       },
     },
     "& .MuiInputLabel-root": {
       fontFamily: HOME.fontBody,
-      "&.Mui-focused": { color: HOME.navyDeep },
+      fontSize: "0.9rem",
+      "&.Mui-focused": { color: BLUE },
     },
     "& .MuiOutlinedInput-input": {
-      py: 1.35,
-      fontSize: "0.9rem",
+      py: 1.5,
+      fontSize: "0.92rem",
+      fontWeight: 500,
+      color: HOME.navyDeep,
     },
   };
 
+  const fieldIcon = (Icon) => ({
+    startAdornment: (
+      <InputAdornment position="start">
+        <Icon sx={{ color: BLUE, fontSize: 19 }} />
+      </InputAdornment>
+    ),
+  });
+
   const primaryBtnSx = {
     width: { xs: "100%", sm: "auto" },
+    flex: { sm: 1 },
     textTransform: "none",
     fontWeight: 800,
-    borderRadius: "12px",
-    px: 2.75,
-    py: 1.05,
-    bgcolor: HOME.navyDeep,
-    boxShadow: "0 10px 22px rgba(7,20,38,0.2)",
-    "&:hover": { bgcolor: HOME.navy, boxShadow: "0 12px 26px rgba(7,20,38,0.26)" },
-    "&.Mui-disabled": { bgcolor: "rgba(11,31,58,0.35)", color: "#fff" },
+    borderRadius: 0,
+    px: 2.5,
+    py: 1.1,
+    bgcolor: HOME.gold,
+    boxShadow: "none",
+    "&:hover": { bgcolor: "#d94e1c", boxShadow: "0 8px 18px -8px rgba(241,90,34,0.6)" },
+    "&.Mui-disabled": { bgcolor: "#DCE5F1", color: "rgba(11,31,58,0.5)" },
   };
+
+  const strengthColor =
+    passwordStrength === 100 ? "#16A34A" : passwordStrength >= 60 ? "#E59A0B" : HOME.gold;
+  const strengthSteps = Math.round(passwordStrength / 20);
 
   return (
     <Box
@@ -973,26 +1014,20 @@ export default function PortalSettings() {
         flexDirection: "column",
         fontFamily: HOME.fontBody,
         color: HOME.navyDeep,
-        background: `
-          radial-gradient(ellipse 70% 45% at 100% 0%, rgba(241,90,34,0.1) 0%, transparent 55%),
-          radial-gradient(ellipse 55% 40% at 0% 100%, rgba(22,50,90,0.08) 0%, transparent 50%),
-          linear-gradient(180deg, #F4F7FB 0%, #EEF2F7 100%)
-        `,
+        bgcolor: "#E4ECF6",
       }}
     >
-      <Stack
-        spacing={{ xs: 1.25, md: 1.15 }}
+      <Box
         sx={{
           width: "100%",
           maxWidth: "100%",
           minWidth: 0,
           flex: 1,
           minHeight: 0,
-          mx: 0,
           boxSizing: "border-box",
-          px: { xs: 1.25, sm: 1.25 },
-          py: { xs: 1.25, sm: 1.15 },
-          pb: { xs: 10, sm: 1.25 },
+          p: 0,
+          display: "flex",
+          flexDirection: "column",
           overflow: sideBySide ? "hidden" : "visible",
         }}
       >
@@ -1006,7 +1041,7 @@ export default function PortalSettings() {
                 ? "repeat(3, minmax(0, 1fr))"
                 : "repeat(2, minmax(0, 1fr))"
               : "1fr",
-            gridAutoRows: sideBySide ? "1fr" : "auto",
+            gridAutoRows: sideBySide ? "minmax(0, 1fr)" : "auto",
             alignItems: "stretch",
             justifyItems: "stretch",
             gap: sideBySide ? 1 : 1.25,
@@ -1020,21 +1055,24 @@ export default function PortalSettings() {
             delay={0}
             icon={<PersonRoundedIcon />}
             title="Profile"
-            subtitle={profileDirty ? "Unsaved changes" : "Photo and contact"}
+            subtitle={profileDirty ? "You have unsaved changes" : "Your photo and contact details"}
             fill
             footer={
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", sm: "auto" } }}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: "100%" }}>
                 <Button
                   variant="outlined"
                   onClick={discardProfileChanges}
                   disabled={!profileDirty || profileBusy}
                   sx={{
                     width: { xs: "100%", sm: "auto" },
+                    px: 2.5,
                     textTransform: "none",
                     fontWeight: 750,
-                    borderRadius: "12px",
+                    borderRadius: 0,
                     color: HOME.navyDeep,
+                    bgcolor: "#fff",
                     borderColor: "rgba(11,31,58,0.2)",
+                    "&:hover": { borderColor: HOME.navyDeep, bgcolor: "#fff" },
                   }}
                 >
                   Discard
@@ -1057,16 +1095,17 @@ export default function PortalSettings() {
               </Stack>
             }
           >
-            <Stack
-              spacing={1.5}
-              sx={{
-                flex: 1,
-                minHeight: 0,
-                height: "100%",
-                justifyContent: "space-between",
-              }}
-            >
+            <Stack spacing={3} sx={{ flex: "1 0 auto" }}>
               <Box
+                role="button"
+                tabIndex={0}
+                aria-label="Change profile photo"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    photoInputRef.current?.click();
+                  }
+                }}
                 onDragOver={(event) => {
                   event.preventDefault();
                   setPhotoDragging(true);
@@ -1079,33 +1118,30 @@ export default function PortalSettings() {
                 }}
                 onClick={() => photoInputRef.current?.click()}
                 sx={{
-                  p: { xs: 1.5, md: 1.2 },
-                  borderRadius: "16px",
-                  border: `1.5px dashed ${photoDragging ? HOME.gold : "rgba(11,31,58,0.16)"}`,
-                  bgcolor: photoDragging ? "rgba(241,90,34,0.08)" : HOME.warmWhite,
+                  p: { xs: 2, md: 1.75 },
+                  border: `1.5px dashed ${photoDragging ? HOME.gold : "#B9CFEE"}`,
+                  background: photoDragging
+                    ? "rgba(241,90,34,0.08)"
+                    : "linear-gradient(135deg, #F3F7FE 0%, #E4EDFA 100%)",
                   cursor: "pointer",
-                  transition: "border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease",
-                  "&:hover": { borderColor: HOME.gold, transform: "translateY(-1px)" },
+                  transition: "border-color 0.2s ease, background-color 0.2s ease",
+                  "&:hover, &:focus-visible": { borderColor: HOME.gold, outline: "none" },
                 }}
               >
-              <Stack
-                direction={sideBySide ? "column" : { xs: "column", sm: "row" }}
-                spacing={1.25}
-                alignItems={{ xs: "center", sm: "center" }}
-              >
+              <Stack direction="row" spacing={2} alignItems="center">
                 <Box sx={{ position: "relative", flexShrink: 0 }}>
                   <Avatar
                     src={profilePreview || undefined}
                     alt={form.full_name || "Profile"}
                     sx={{
-                      width: { xs: 88, md: 64 },
-                      height: { xs: 88, md: 64 },
-                      bgcolor: HOME.navyDeep,
+                      width: 72,
+                      height: 72,
+                      background: NAVY_BAND,
                       fontFamily: HOME.fontDisplay,
                       fontWeight: 800,
                       fontSize: "1.5rem",
                       border: "3px solid #fff",
-                      boxShadow: "0 10px 24px rgba(11,31,58,0.18)",
+                      boxShadow: "0 8px 20px rgba(11,31,58,0.2)",
                     }}
                   >
                     {initialsFromName(form.full_name)}
@@ -1113,10 +1149,10 @@ export default function PortalSettings() {
                   <Box
                     sx={{
                       position: "absolute",
-                      right: -2,
+                      right: -4,
                       bottom: -2,
-                      width: 30,
-                      height: 30,
+                      width: 28,
+                      height: 28,
                       borderRadius: "50%",
                       display: "grid",
                       placeItems: "center",
@@ -1125,7 +1161,7 @@ export default function PortalSettings() {
                       border: "2px solid #fff",
                     }}
                   >
-                    <PhotoCameraRoundedIcon sx={{ fontSize: 16 }} />
+                    <PhotoCameraRoundedIcon sx={{ fontSize: 15 }} />
                   </Box>
                   <input
                     ref={photoInputRef}
@@ -1136,23 +1172,28 @@ export default function PortalSettings() {
                     onClick={(event) => event.stopPropagation()}
                   />
                 </Box>
-                <Box sx={{ textAlign: { xs: "center", sm: "left" }, minWidth: 0 }}>
+                <Box sx={{ minWidth: 0 }}>
                   <Typography
                     sx={{
                       fontWeight: 800,
-                      fontSize: "1.05rem",
+                      fontSize: "1.08rem",
                       color: HOME.navyDeep,
                       letterSpacing: "-0.02em",
+                      lineHeight: 1.25,
+                      overflowWrap: "anywhere",
                     }}
                   >
                     {form.full_name?.trim() || "Your profile"}
                   </Typography>
-                  <Typography sx={{ fontSize: "0.72rem", color: HOME.inkSoft, mt: 0.45 }}>
+                  <Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: BLUE, mt: 0.25, textTransform: "capitalize" }}>
+                    {sessionUser?.role} account
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.74rem", color: HOME.inkSoft, mt: 0.5 }}>
                     {photoDragging
                       ? "Drop to preview"
                       : profileFile
                         ? "Save to keep this photo"
-                        : "Click or drop a photo"}
+                        : "Click or drop a photo to change it"}
                   </Typography>
                 </Box>
               </Stack>
@@ -1162,10 +1203,7 @@ export default function PortalSettings() {
                 sx={{
                   display: "grid",
                   gridTemplateColumns: sideBySide ? "1fr" : { xs: "1fr", sm: "1fr 1fr" },
-                  alignContent: "space-evenly",
-                  gap: 1.5,
-                  flex: 1,
-                  minHeight: 0,
+                  gap: 2.25,
                 }}
               >
                 <TextField
@@ -1174,13 +1212,7 @@ export default function PortalSettings() {
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                   fullWidth
                   required
-                  InputProps={{
-                    startAdornment: sideBySide ? undefined : (
-                      <InputAdornment position="start">
-                        <PersonRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
-                      </InputAdornment>
-                    ),
-                  }}
+                  InputProps={fieldIcon(PersonRoundedIcon)}
                   sx={{ ...fieldSx, gridColumn: sideBySide ? "1" : { xs: "1", sm: "1 / -1" } }}
                 />
                 <TextField
@@ -1190,13 +1222,7 @@ export default function PortalSettings() {
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   fullWidth
                   required
-                  InputProps={{
-                    startAdornment: sideBySide ? undefined : (
-                      <InputAdornment position="start">
-                        <EmailRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
-                      </InputAdornment>
-                    ),
-                  }}
+                  InputProps={fieldIcon(EmailRoundedIcon)}
                   sx={fieldSx}
                 />
                 <TextField
@@ -1204,13 +1230,7 @@ export default function PortalSettings() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   fullWidth
-                  InputProps={{
-                    startAdornment: sideBySide ? undefined : (
-                      <InputAdornment position="start">
-                        <PhoneRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
-                      </InputAdornment>
-                    ),
-                  }}
+                  InputProps={fieldIcon(PhoneRoundedIcon)}
                   sx={fieldSx}
                 />
               </Box>
@@ -1220,20 +1240,21 @@ export default function PortalSettings() {
 
         <SettingsSection
           key="security"
-          delay={0}
+          delay={1}
           icon={<LockRoundedIcon />}
           title="Security"
           fill
           subtitle={
             passwordReady
               ? "Ready to update"
-              : "Sign in again after"
+              : "Change your account password"
           }
           footer={
             <Button
               type="submit"
               form="portal-password-form"
               variant="contained"
+              fullWidth
               disabled={busy || !passwordReady}
               startIcon={
                 busy ? <CircularProgress size={18} color="inherit" /> : <LockRoundedIcon />
@@ -1248,100 +1269,31 @@ export default function PortalSettings() {
             component="form"
             id="portal-password-form"
             onSubmit={handlePasswordUpdate}
-            sx={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%" }}
+            sx={{ display: "flex", flexDirection: "column", flex: "1 0 auto" }}
           >
-            <Stack spacing={1.5} sx={{ justifyContent: "space-evenly", flex: 1, minHeight: 0, height: "100%" }}>
-              <Box
-                sx={{
-                  p: { xs: 1.5, md: 1.15 },
-                  borderRadius: "14px",
-                  bgcolor: HOME.warmWhite,
-                  border: `1px solid ${HOME.border}`,
-                }}
-              >
-                <Stack
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  sx={{ mb: 0.85 }}
-                >
-                  <Typography
-                    sx={{
-                      fontWeight: 750,
-                      fontSize: "0.8rem",
-                      color: HOME.navyDeep,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 0.75,
-                    }}
-                  >
-                    <LockRoundedIcon sx={{ fontSize: 16 }} />
-                    Password strength
-                  </Typography>
-                  <Typography
-                    sx={{
-                      fontSize: "0.72rem",
-                      fontWeight: 800,
-                      color: passwordStrength === 100 ? "#15803d" : HOME.inkMuted,
-                    }}
-                  >
-                    {passwordStrength === 100
-                      ? "Strong"
-                      : passwordStrength >= 60
-                        ? "Fair"
-                        : newPassword
-                          ? "Weak"
-                          : "0%"}
-                  </Typography>
-                </Stack>
-                <LinearProgress
-                  variant="determinate"
-                  value={passwordStrength}
-                  sx={{
-                    height: 8,
-                    borderRadius: 4,
-                    mb: 1.25,
-                    bgcolor: "rgba(11,31,58,0.06)",
-                    "& .MuiLinearProgress-bar": {
-                      borderRadius: 4,
-                      background:
-                        passwordStrength === 100
-                          ? "linear-gradient(90deg, #15803d, #22C55E)"
-                          : HOME.goldGradient,
-                    },
-                  }}
-                />
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.65 }}>
-                  <PasswordCriterion met={passwordCriteria.length} label={sideBySide ? "8+" : "8+ chars"} />
-                  <PasswordCriterion met={passwordCriteria.uppercase} label={sideBySide ? "Upper" : "Uppercase"} />
-                  <PasswordCriterion met={passwordCriteria.lowercase} label={sideBySide ? "Lower" : "Lowercase"} />
-                  <PasswordCriterion met={passwordCriteria.digit} label="Digit" />
-                  <PasswordCriterion met={passwordCriteria.special} label={sideBySide ? "Symbol" : "Special"} />
-                </Box>
-              </Box>
-
+            <Stack spacing={2.25} sx={{ flex: 1 }}>
               {[
                 {
                   key: "oldPassword",
-                  label: sideBySide ? "Current" : "Current password",
+                  label: "Current password",
                   value: oldPassword,
                   setter: setOldPassword,
                 },
                 {
                   key: "newPassword",
-                  label: sideBySide ? "New" : "New password",
+                  label: "New password",
                   value: newPassword,
                   setter: setNewPassword,
                 },
                 {
                   key: "confirmPassword",
-                  label: sideBySide ? "Confirm" : "Confirm password",
+                  label: "Confirm password",
                   value: confirmPassword,
                   setter: setConfirmPassword,
                 },
               ].map((field) => (
+                <React.Fragment key={field.key}>
                 <TextField
-                  key={field.key}
                   label={field.label}
                   type={showPasswords[field.key] ? "text" : "password"}
                   value={field.value}
@@ -1349,11 +1301,7 @@ export default function PortalSettings() {
                   fullWidth
                   required
                   InputProps={{
-                    startAdornment: sideBySide ? undefined : (
-                      <InputAdornment position="start">
-                        <LockRoundedIcon sx={{ color: HOME.navyDeep, fontSize: 20 }} />
-                      </InputAdornment>
-                    ),
+                    ...fieldIcon(LockRoundedIcon),
                     endAdornment: (
                       <InputAdornment position="end">
                         <Tooltip title={showPasswords[field.key] ? "Hide" : "Show"}>
@@ -1375,6 +1323,63 @@ export default function PortalSettings() {
                   }}
                   sx={fieldSx}
                 />
+                {field.key === "newPassword" ? (
+              <Box sx={{ p: 1.5, bgcolor: TINT, border: `1px solid ${TINT_LINE}` }}>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  sx={{ mb: 1 }}
+                >
+                  <Typography sx={{ fontWeight: 750, fontSize: "0.8rem", color: HOME.navyDeep }}>
+                    Password strength
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontSize: "0.74rem",
+                      fontWeight: 800,
+                      color: passwordStrength === 100 ? "#15803d" : HOME.inkMuted,
+                    }}
+                  >
+                    {passwordStrength === 100
+                      ? "Strong"
+                      : passwordStrength >= 60
+                        ? "Fair"
+                        : newPassword
+                          ? "Weak"
+                          : "0%"}
+                  </Typography>
+                </Stack>
+                <Box
+                  role="progressbar"
+                  aria-label="Password strength"
+                  aria-valuenow={passwordStrength}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  sx={{ display: "flex", gap: 0.5, mb: 1.25 }}
+                >
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <Box
+                      key={i}
+                      sx={{
+                        flex: 1,
+                        height: 6,
+                        bgcolor: i < strengthSteps ? strengthColor : TINT_LINE,
+                        transition: "background-color 0.25s ease",
+                      }}
+                    />
+                  ))}
+                </Box>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6 }}>
+                  <PasswordCriterion met={passwordCriteria.length} label="8+ chars" />
+                  <PasswordCriterion met={passwordCriteria.uppercase} label="Uppercase" />
+                  <PasswordCriterion met={passwordCriteria.lowercase} label="Lowercase" />
+                  <PasswordCriterion met={passwordCriteria.digit} label="Digit" />
+                  <PasswordCriterion met={passwordCriteria.special} label="Symbol" />
+                </Box>
+              </Box>
+                ) : null}
+                </React.Fragment>
               ))}
 
               {confirmPassword ? (
@@ -1383,27 +1388,27 @@ export default function PortalSettings() {
                     fontSize: "0.78rem",
                     fontWeight: 750,
                     color: passwordsMatch ? "#15803d" : "#b91c1c",
+                    mt: "8px !important",
                   }}
                 >
                   {passwordsMatch ? "New passwords match" : "New passwords do not match yet"}
                 </Typography>
               ) : null}
 
+              <Box sx={{ flex: 1, mt: "0 !important" }} />
               <Box
                 sx={{
-                  p: { xs: 1.35, md: 0.9 },
-                  borderRadius: "12px",
-                  bgcolor: "rgba(11,31,58,0.04)",
-                  border: `1px solid ${HOME.border}`,
+                  px: 1.5,
+                  py: 1.1,
+                  bgcolor: "rgba(37,99,184,0.07)",
+                  borderLeft: `3px solid ${BLUE}`,
                   display: "flex",
                   gap: 1,
-                  alignItems: "flex-start",
+                  alignItems: "center",
                 }}
               >
-                <ShieldRoundedIcon
-                  sx={{ fontSize: 18, color: HOME.navyDeep, mt: 0.1, flexShrink: 0 }}
-                />
-                <Typography sx={{ fontSize: "0.76rem", color: HOME.inkMuted, lineHeight: 1.5 }}>
+                <ShieldRoundedIcon sx={{ fontSize: 18, color: BLUE, flexShrink: 0 }} />
+                <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, lineHeight: 1.45 }}>
                   You’ll sign in again after updating.
                 </Typography>
               </Box>
@@ -1414,13 +1419,13 @@ export default function PortalSettings() {
           <Box sx={{ minWidth: 0, minHeight: 0, width: "100%", height: sideBySide ? "100%" : "auto", display: "flex" }}>
             <PrivacyDataCard
               privacyFrom={isCustomer ? "/customer/settings" : "/driver/settings"}
-              delay={0}
+              delay={2}
               stacked={sideBySide}
               band={false}
             />
           </Box>
         </Box>
-      </Stack>
+      </Box>
     </Box>
   );
 }

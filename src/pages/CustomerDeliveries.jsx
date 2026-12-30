@@ -1,17 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { Link as RouterLink } from "react-router-dom";
 import {
   Alert,
   Box,
   Button,
   Card,
-  Chip,
   Dialog,
   Skeleton,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   IconButton,
   Rating,
   Snackbar,
@@ -22,6 +21,7 @@ import {
   useTheme,
 } from "@mui/material";
 import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import TripOriginRoundedIcon from "@mui/icons-material/TripOriginRounded";
 import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
@@ -61,76 +61,55 @@ const actionItemVariants = {
   },
 };
 
-function DeliveryActionButton({
-  children,
-  startIcon,
-  onClick,
-  tone = "secondary",
-  fullWidth = false,
-}) {
-  const isPrimary = tone === "primary";
-  const isDanger = tone === "danger";
-  const isAccent = tone === "accent";
+const NAVY_BAND = "linear-gradient(120deg, #0B1F3A 0%, #163E78 70%, #2563B8 100%)";
+const TINT = "#F3F7FD";
+const TINT_LINE = "#DCE7F5";
+const BLUE = "#2563B8";
+const CARD_PX = { xs: 1.5, sm: 2 };
 
+const ACTION_TONES = {
+  primary: {
+    bgcolor: HOME.gold,
+    color: "#fff",
+    borderColor: HOME.gold,
+    "&:hover": { bgcolor: "#d94e1c", borderColor: "#d94e1c" },
+  },
+  accent: {
+    bgcolor: HOME.navy,
+    color: "#fff",
+    borderColor: HOME.navy,
+    "& .MuiButton-startIcon": { color: "#FBBF24" },
+    "&:hover": { bgcolor: "#163E78", borderColor: "#163E78" },
+  },
+  danger: {
+    bgcolor: "#fff",
+    color: HOME.inkMuted,
+    borderColor: "#C9D7EA",
+    "&:hover": { borderColor: "#c62828", color: "#c62828", bgcolor: "rgba(198, 40, 40, 0.05)" },
+  },
+};
+
+function DeliveryActionButton({ children, startIcon, onClick, tone = "danger", sx }) {
   return (
     <MotionButton
       variants={actionItemVariants}
-      whileHover={{ y: -2, scale: 1.015 }}
       whileTap={{ scale: 0.98 }}
-      size="small"
-      variant={isPrimary ? "contained" : "outlined"}
+      variant="outlined"
       startIcon={startIcon}
       onClick={onClick}
-      fullWidth={fullWidth}
       sx={{
         textTransform: "none",
-        fontWeight: isPrimary || isAccent ? 800 : 700,
+        fontWeight: 750,
         fontSize: "0.8rem",
-        borderRadius: fullWidth ? 2 : "999px",
-        px: fullWidth ? 1.5 : 1.75,
-        py: fullWidth ? 0.7 : 0.45,
-        minHeight: fullWidth ? 36 : 32,
+        borderRadius: 0,
+        px: { xs: 1, sm: 1.75 },
+        minHeight: 36,
         lineHeight: 1.2,
-        justifyContent: fullWidth ? "center" : undefined,
-        "& .MuiButton-startIcon": {
-          marginRight: 0.75,
-          "& > *:nth-of-type(1)": { fontSize: "1rem" },
-        },
-        ...(isPrimary
-          ? {
-              background: HOME.goldGradient,
-              color: "#fff",
-              boxShadow: "0 8px 18px rgba(241, 90, 34, 0.28)",
-              "&:hover": {
-                background: `linear-gradient(135deg, ${HOME.goldMuted} 0%, ${HOME.gold} 100%)`,
-                boxShadow: "0 12px 24px rgba(241, 90, 34, 0.36)",
-              },
-            }
-          : null),
-        ...(isAccent
-          ? {
-              color: HOME.navyDeep,
-              borderColor: "rgba(11, 31, 58, 0.22)",
-              bgcolor: "rgba(11, 31, 58, 0.03)",
-              "&:hover": {
-                borderColor: HOME.gold,
-                color: HOME.gold,
-                bgcolor: "rgba(241, 90, 34, 0.06)",
-              },
-            }
-          : null),
-        ...(isDanger
-          ? {
-              color: HOME.inkMuted,
-              borderColor: "rgba(11, 31, 58, 0.18)",
-              bgcolor: "rgba(11, 31, 58, 0.02)",
-              "&:hover": {
-                borderColor: "#c62828",
-                color: "#c62828",
-                bgcolor: "rgba(198, 40, 40, 0.05)",
-              },
-            }
-          : null),
+        flex: { xs: "1 1 0", sm: "0 0 auto" },
+        whiteSpace: "nowrap",
+        "& .MuiButton-startIcon > *:nth-of-type(1)": { fontSize: "1rem" },
+        ...ACTION_TONES[tone],
+        ...sx,
       }}
     >
       {children}
@@ -765,21 +744,28 @@ function InvoiceViewDialog({ invoice, onClose, onDownload }) {
   );
 }
 
-function Chipped({ label, color }) {
+function Chipped({ label, color, solid = false }) {
   return (
-    <Chip
-      size="small"
-      label={label}
+    <Box
+      component="span"
       sx={{
-        fontWeight: 700,
-        fontSize: "0.75rem",
-        height: 26,
-        borderRadius: "999px",
-        bgcolor: `${color}14`,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 0.75,
+        px: 0.9,
+        height: 22,
+        flexShrink: 0,
+        fontWeight: 750,
+        fontSize: "0.72rem",
+        whiteSpace: "nowrap",
+        bgcolor: solid ? "#fff" : `${color}14`,
         color,
-        border: `1px solid ${color}33`,
+        border: solid ? "none" : `1px solid ${color}33`,
       }}
-    />
+    >
+      <Box component="span" sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: color }} />
+      {label}
+    </Box>
   );
 }
 
@@ -1268,6 +1254,158 @@ function DisputeDialog({ booking, onClose, onChanged, onSuccess }) {
   );
 }
 
+const eyebrowSx = {
+  fontSize: "0.68rem",
+  fontWeight: 700,
+  letterSpacing: "0.08em",
+  textTransform: "uppercase",
+  color: HOME.inkSoft,
+  lineHeight: 1.3,
+};
+
+function RouteStop({ label, address, landmark, last = false }) {
+  return (
+    <Box sx={{ display: "flex", gap: 1, minWidth: 0, flex: 1 }}>
+      <Box sx={{ width: 16, flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        {last ? (
+          <PlaceRoundedIcon sx={{ fontSize: 19, color: HOME.gold }} />
+        ) : (
+          <>
+            <TripOriginRoundedIcon sx={{ fontSize: 14, color: BLUE, mt: "2px" }} />
+            <Box sx={{ display: { sm: "none" }, flex: 1, minHeight: 10, my: 0.25, borderLeft: "2px dashed #A9C1E4" }} />
+          </>
+        )}
+      </Box>
+      <Box sx={{ minWidth: 0, flex: 1, pb: last ? 0 : { xs: 0.75, sm: 0 } }}>
+        <Typography sx={eyebrowSx}>{label}</Typography>
+        <Typography
+          sx={{
+            fontWeight: 700,
+            color: HOME.navyDeep,
+            fontSize: "0.9rem",
+            lineHeight: 1.3,
+            overflowWrap: "anywhere",
+          }}
+        >
+          {address || label}
+        </Typography>
+        {landmark ? (
+          <Typography sx={{ fontSize: "0.74rem", color: HOME.inkMuted, lineHeight: 1.35 }}>
+            Landmark: {landmark}
+          </Typography>
+        ) : null}
+      </Box>
+    </Box>
+  );
+}
+
+function RouteLink({ distanceKm }) {
+  return (
+    <Stack
+      direction="row"
+      alignItems="center"
+      spacing={0.5}
+      sx={{ display: { xs: "none", sm: "flex" }, flex: "0 1 110px", minWidth: 70, px: 1 }}
+    >
+      <Box sx={{ flex: 1, borderTop: "2px dashed #A9C1E4" }} />
+      {distanceKm > 0 ? (
+        <Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: BLUE, whiteSpace: "nowrap" }}>
+          ~{distanceKm.toFixed(1)} km
+        </Typography>
+      ) : null}
+      <Box sx={{ flex: 1, borderTop: "2px dashed #A9C1E4" }} />
+      <ArrowForwardRoundedIcon sx={{ fontSize: 14, color: "#7C9CCB", ml: "0 !important" }} />
+    </Stack>
+  );
+}
+
+const TRACK_STEPS = ["Confirmed", "Picked up", "In transit", "Delivered"];
+
+function trackStep(booking, delivery) {
+  if (booking.status === "cancelled" || booking.status === "pending_payment") return -1;
+  if (delivery?.status === "failed") return -1;
+  if (booking.status === "completed" || delivery?.status === "delivered") return 3;
+  if (delivery?.status === "in_transit" || booking.status === "in_transit") return 2;
+  if (delivery?.status === "picked_up") return 1;
+  return booking.status === "confirmed" ? 0 : -1;
+}
+
+function DeliveryProgress({ step }) {
+  const color = step === TRACK_STEPS.length - 1 ? "#16A34A" : BLUE;
+  return (
+    <Box
+      role="list"
+      aria-label="Delivery progress"
+      sx={{ display: "grid", gridTemplateColumns: `repeat(${TRACK_STEPS.length}, minmax(0, 1fr))`, gap: 0.4 }}
+    >
+      {TRACK_STEPS.map((label, i) => (
+        <Box key={label} role="listitem" aria-current={i === step ? "step" : undefined}>
+          <Box sx={{ height: 4, bgcolor: i <= step ? color : TINT_LINE }} />
+          <Typography
+            sx={{
+              mt: 0.5,
+              fontSize: "0.68rem",
+              fontWeight: i === step ? 800 : 600,
+              color: i <= step ? HOME.navyDeep : HOME.inkSoft,
+              lineHeight: 1.2,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {label}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+const detailTitleSx = { fontSize: "0.8rem", fontWeight: 750, color: HOME.navyDeep, lineHeight: 1.35 };
+const detailTextSx = { fontSize: "0.75rem", color: HOME.inkMuted, lineHeight: 1.4 };
+
+function DetailRow({ icon, color, children, action, sx }) {
+  return (
+    <Stack
+      direction="row"
+      spacing={1}
+      alignItems="center"
+      sx={{ px: 1, py: 0.75, minWidth: 0, bgcolor: TINT, border: `1px solid ${TINT_LINE}`, ...sx }}
+    >
+      <Box
+        sx={{
+          width: 30,
+          height: 30,
+          flexShrink: 0,
+          display: "grid",
+          placeItems: "center",
+          bgcolor: `${color}14`,
+          color,
+          "& .MuiSvgIcon-root": { fontSize: 17 },
+        }}
+      >
+        {icon}
+      </Box>
+      <Box sx={{ minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>{children}</Box>
+      {action}
+    </Stack>
+  );
+}
+
+const smallBtnSx = {
+  textTransform: "none",
+  fontWeight: 700,
+  fontSize: "0.75rem",
+  borderRadius: 0,
+  minWidth: 32,
+  minHeight: 30,
+  px: 1,
+  py: 0,
+  bgcolor: "#fff",
+  borderColor: "#C9D7EA",
+  color: HOME.navyDeep,
+  "& .MuiButton-startIcon": { mr: 0.5, ml: 0 },
+  "&:hover": { borderColor: BLUE, color: BLUE, bgcolor: "#fff" },
+};
+
 function BookingCard({
   booking,
   trackingItem,
@@ -1278,8 +1416,6 @@ function BookingCard({
   onDownloadInvoice,
   onViewInvoice,
 }) {
-  const theme = useTheme();
-  const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
   const [pdfBusyId, setPdfBusyId] = useState(null);
   const transport = booking.quote?.transport_request;
   const payments = booking.payments || [];
@@ -1290,6 +1426,7 @@ function BookingCard({
     (p) => p.proof_type === "photo" && p.proof_url
   );
   const hasReview = (booking.reviews || []).length > 0;
+  const rating = Number(booking.reviews?.[0]?.rating) || 0;
   const disputes = booking.disputes || [];
   const bookingInvoices = invoices.filter((inv) => inv.booking_id === booking.id);
   const statusColor = STATUS_TONE[booking.status] || HOME.navyDeep;
@@ -1297,6 +1434,18 @@ function BookingCard({
   const showRate = booking.status === "completed" && !hasReview;
   const showDispute = Boolean(delivery || booking.status === "completed");
   const showActions = showPay || showRate || showDispute;
+
+  const bookingLabel = BOOKING_LABEL[booking.status] || booking.status;
+  const deliveryLabel = delivery ? DELIVERY_STATUS_LABEL[delivery.status] || delivery.status : null;
+  const bookedAt = booking.createdAt || booking.created_at;
+  const breakdown = booking.quote?.pricing_breakdown_json || {};
+  const distanceKm = Number(breakdown.distance_km ?? breakdown.trip_distance_km);
+  const step = trackStep(booking, delivery);
+  const hasDetails =
+    Boolean(trackingItem?.receiver_code) ||
+    proofPhotos.length > 0 ||
+    bookingInvoices.length > 0 ||
+    disputes.length > 0;
 
   const handleDownloadPdf = async (inv) => {
     if (!onDownloadInvoice || pdfBusyId) return;
@@ -1310,487 +1459,331 @@ function BookingCard({
 
   return (
     <Card
+      component="article"
+      elevation={0}
       sx={{
         width: "100%",
-        borderRadius: 3.5,
+        borderRadius: 0,
         bgcolor: "#fff",
-        border: "1px solid rgba(11, 31, 58, 0.09)",
-        boxShadow: "0 10px 30px -12px rgba(11, 31, 58, 0.12)",
+        border: `1px solid ${TINT_LINE}`,
+        boxShadow: "0 8px 22px -18px rgba(11, 31, 58, 0.4)",
         overflow: "hidden",
-        position: "relative",
-        transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease",
-        "&:hover": {
-          transform: "translateY(-2px)",
-          boxShadow: "0 18px 40px -14px rgba(11, 31, 58, 0.18)",
-          borderColor: "rgba(241, 90, 34, 0.28)",
-        },
-        "&::before": {
-          content: '""',
-          position: "absolute",
-          top: 0,
-          left: 0,
-          bottom: 0,
-          width: 4,
-          bgcolor: statusColor,
-        },
+        display: { lg: "grid" },
+        gridTemplateColumns: { lg: "subgrid" },
+        gridColumn: { lg: "1 / -1" },
+        rowGap: 0,
+        "& > *": { gridColumn: { lg: "1 / -1" } },
+        transition: "border-color 0.2s ease",
+        "&:hover": { borderColor: "#A9C1E4" },
       }}
     >
-      <Box sx={{ p: { xs: 2, sm: 2.5, md: 3 }, pl: { xs: 2.5, sm: 3, md: 3.5 } }}>
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          justifyContent="space-between"
-          alignItems={{ xs: "stretch", md: "flex-start" }}
-          spacing={2}
-        >
-          {/* Route timeline */}
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Stack spacing={1.25}>
-              <Stack direction="row" spacing={1.25} alignItems="flex-start">
-                <Box
-                  sx={{
-                    mt: 0.3,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  <TripOriginRoundedIcon sx={{ fontSize: 16, color: HOME.navy }} />
-                  <Box
-                    sx={{
-                      width: 2,
-                      height: 18,
-                      my: 0.35,
-                      borderRadius: 99,
-                      background: `linear-gradient(180deg, ${HOME.navy} 0%, ${HOME.gold} 100%)`,
-                      opacity: 0.45,
-                    }}
-                  />
-                  <PlaceRoundedIcon sx={{ fontSize: 18, color: HOME.gold }} />
-                </Box>
+      {/* Reference and status */}
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        useFlexGap
+        sx={{ px: CARD_PX, py: 0.75, background: NAVY_BAND, columnGap: 1 }}
+      >
+        <Stack direction="row" alignItems="center" useFlexGap sx={{ minWidth: 0, flexWrap: "wrap", columnGap: 1.25 }}>
+          <LocalShippingRoundedIcon sx={{ fontSize: 18, color: HOME.goldMuted, display: { xs: "none", sm: "block" } }} />
+          <Typography sx={{ color: "#fff", fontWeight: 800, fontSize: "0.85rem", overflowWrap: "anywhere" }}>
+            {booking.booking_number || "Delivery"}
+          </Typography>
+          {bookedAt ? (
+            <Typography sx={{ color: "#C9D8EE", fontSize: "0.74rem" }}>
+              Booked {fmtInvoiceDate(bookedAt)}
+            </Typography>
+          ) : null}
+          {booking.insurance_selected ? (
+            <Typography sx={{ color: "#fff", fontSize: "0.74rem", fontWeight: 600, px: 0.75, bgcolor: "rgba(255,255,255,0.14)" }}>
+              Insured to {money(booking.insured_value)}
+            </Typography>
+          ) : null}
+        </Stack>
+        <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-end", sm: "center" }} spacing={0.5} useFlexGap sx={{ flexShrink: 0 }}>
+          <Chipped label={bookingLabel} color={statusColor} solid />
+          {deliveryLabel && deliveryLabel !== bookingLabel && !(delivery.status === "delivered" && booking.status === "completed") ? (
+            <Chipped label={deliveryLabel} color={delivery.status === "failed" ? "#c62828" : "#1565c0"} solid />
+          ) : null}
+        </Stack>
+      </Stack>
 
-                <Stack spacing={1.25} sx={{ minWidth: 0, flex: 1 }}>
-                  <Box>
-                    <Typography
-                      sx={{
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                        letterSpacing: "0.06em",
-                        textTransform: "uppercase",
-                        color: HOME.inkSoft,
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      Pickup
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontWeight: 700,
-                        color: HOME.navyDeep,
-                        fontSize: { xs: "0.94rem", sm: "1rem" },
-                        lineHeight: 1.35,
-                        wordBreak: "break-word",
-                      }}
-                    >
-                      {transport?.pickup_address_text || "Pickup"}
-                    </Typography>
-                    {transport?.pickup_landmark ? (
-                      <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.2 }}>
-                        Landmark: {transport.pickup_landmark}
-                      </Typography>
-                    ) : null}
-                  </Box>
+      <Box
+        sx={{
+          px: CARD_PX,
+          py: 1.25,
+          display: "grid",
+          alignItems: "center",
+          columnGap: 2.5,
+          rowGap: 1.25,
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            md: "minmax(0, 1fr) auto",
+            lg: "subgrid",
+          },
+          gridColumn: { lg: "1 / -1" },
+          gridTemplateAreas: {
+            xs: step >= 0 ? '"route" "progress" "fare"' : '"route" "fare"',
+            md: step >= 0 ? '"route fare" "progress progress"' : '"route fare"',
+            lg: '"route progress fare"',
+          },
+        }}
+      >
+        <Box sx={{ gridArea: "route", display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { sm: "center" } }}>
+          <RouteStop label="Pickup" address={transport?.pickup_address_text} landmark={transport?.pickup_landmark} />
+          <RouteLink distanceKm={distanceKm} />
+          <RouteStop label="Drop-off" address={transport?.delivery_address_text} landmark={transport?.delivery_landmark} last />
+        </Box>
 
-                  <Box>
-                    <Typography
-                      sx={{
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                        letterSpacing: "0.06em",
-                        textTransform: "uppercase",
-                        color: HOME.inkSoft,
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      Drop-off
-                    </Typography>
-                    <Typography
-                      sx={{
-                        fontWeight: 700,
-                        color: HOME.navyDeep,
-                        fontSize: { xs: "0.94rem", sm: "1rem" },
-                        lineHeight: 1.35,
-                        wordBreak: "break-word",
-                      }}
-                    >
-                      {transport?.delivery_address_text || "Drop-off"}
-                    </Typography>
-                    {transport?.delivery_landmark ? (
-                      <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted, mt: 0.2 }}>
-                        Landmark: {transport.delivery_landmark}
-                      </Typography>
-                    ) : null}
-                  </Box>
-                </Stack>
-              </Stack>
-            </Stack>
+        {step >= 0 ? (
+          <Box sx={{ gridArea: "progress" }}>
+            <DeliveryProgress step={step} />
           </Box>
+        ) : null}
 
-          {/* Price & status summary */}
-          <Stack
-            alignItems={{ xs: "flex-start", md: "flex-end" }}
-            spacing={1}
-            sx={{
-              flexShrink: 0,
-              minWidth: { md: 200 },
-              pt: { xs: 1, md: 0 },
-              borderTop: { xs: "1px dashed rgba(11,31,58,0.1)", md: "none" },
-            }}
-          >
-            <Box sx={{ textAlign: { xs: "left", md: "right" } }}>
-              <Typography
-                sx={{
-                  fontSize: "0.72rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.05em",
-                  textTransform: "uppercase",
-                  color: HOME.inkSoft,
-                }}
-              >
-                Total fare
-              </Typography>
-              <Typography
-                sx={{
-                  fontWeight: 900,
-                  color: HOME.navyDeep,
-                  fontSize: { xs: "1.25rem", sm: "1.4rem" },
-                  letterSpacing: "-0.02em",
-                  lineHeight: 1.15,
-                }}
-              >
-                {money(booking.total_amount)}
-              </Typography>
-            </Box>
-
+        {/* Fare and actions */}
+        <Box
+          sx={{
+            gridArea: "fare",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: { xs: "space-between", md: "flex-end" },
+            columnGap: 1.5,
+            rowGap: 1,
+            pt: { xs: 1.25, md: 0 },
+            pl: { md: 2 },
+            borderTop: { xs: `1px solid ${TINT_LINE}`, md: "none" },
+            borderLeft: { md: `1px solid ${TINT_LINE}` },
+          }}
+        >
+          <Box sx={{ textAlign: { md: "right" } }}>
+            <Typography
+              aria-label={`Total fare ${money(booking.total_amount)}`}
+              sx={{
+                fontWeight: 900,
+                color: HOME.navyDeep,
+                fontSize: "1.15rem",
+                letterSpacing: "-0.02em",
+                lineHeight: 1.25,
+                whiteSpace: "nowrap",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {money(booking.total_amount)}
+            </Typography>
             <Stack
               direction="row"
-              spacing={0.75}
+              alignItems="center"
+              justifyContent={{ md: "flex-end" }}
               useFlexGap
-              sx={{ flexWrap: "wrap", justifyContent: { xs: "flex-start", md: "flex-end" } }}
+              sx={{ mt: 0.4, flexWrap: "wrap", columnGap: 1, rowGap: 0.4 }}
             >
-              <Chipped label={BOOKING_LABEL[booking.status] || booking.status} color={statusColor} />
+              {distanceKm > 0 ? (
+                <Typography sx={{ ...detailTextSx, display: { sm: "none" } }}>~{distanceKm.toFixed(1)} km</Typography>
+              ) : null}
+              {rating > 0 ? (
+                <Rating value={rating} readOnly size="small" aria-label={`Your rating: ${rating} of 5`} sx={{ fontSize: "0.95rem" }} />
+              ) : null}
               <Chipped
                 label={paid ? "Paid" : pending ? "Payment pending" : "Unpaid"}
                 color={paid ? "#2e7d32" : pending ? "#b26a00" : "#c62828"}
               />
-              {delivery ? (
-                <Chipped label={DELIVERY_STATUS_LABEL[delivery.status] || delivery.status} color="#1565c0" />
-              ) : null}
-              {booking.insurance_selected ? (
-                <Chipped label={`Insured to ${money(booking.insured_value)}`} color="#6a1b9a" />
-              ) : null}
             </Stack>
-          </Stack>
-        </Stack>
 
-        {trackingItem?.receiver_code ? (
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            justifyContent="space-between"
-            spacing={1}
-            sx={{
-              mt: 2,
-              px: 2,
-              py: 1.25,
-              borderRadius: 2.5,
-              bgcolor: "rgba(11, 31, 58, 0.04)",
-              border: "1px solid rgba(11, 31, 58, 0.1)",
-            }}
-          >
-            <Stack direction="row" spacing={1} alignItems="center">
-              <KeyRoundedIcon sx={{ fontSize: 18, color: HOME.gold }} />
-              <Typography sx={{ fontSize: "0.84rem", color: HOME.navyDeep, fontWeight: 600 }}>
-                Share this verification code with the recipient:
-              </Typography>
-            </Stack>
-            <Box
-              sx={{
-                px: 1.5,
-                py: 0.4,
-                borderRadius: 1.5,
-                bgcolor: HOME.navyDeep,
-                color: "#fff",
-                fontWeight: 800,
-                fontSize: "0.9rem",
-                letterSpacing: "0.18em",
-              }}
-            >
-              {trackingItem.receiver_code}
-            </Box>
-          </Stack>
-        ) : null}
-
-        {proofPhotos.length > 0 ? (
-          <Stack
-            spacing={1}
-            sx={{
-              mt: 1.75,
-              p: 1.5,
-              borderRadius: 2.5,
-              bgcolor: "rgba(46, 125, 50, 0.05)",
-              border: "1px solid rgba(46, 125, 50, 0.18)",
-            }}
-          >
-            <Stack direction="row" spacing={1} alignItems="center">
-              <PhotoCameraRoundedIcon sx={{ fontSize: 18, color: "#2e7d32" }} />
-              <Typography sx={{ fontSize: "0.84rem", fontWeight: 800, color: HOME.navyDeep }}>
-                Delivery proof photo
-              </Typography>
-            </Stack>
-            {proofPhotos[0]?.recipient_name ? (
-              <Typography sx={{ fontSize: "0.78rem", color: HOME.inkMuted }}>
-                Received by <strong>{proofPhotos[0].recipient_name}</strong>
-              </Typography>
-            ) : null}
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-              {proofPhotos.map((proof) => {
-                const src = mediaHref(proof.proof_url);
-                return (
-                  <Box
-                    key={proof.id}
-                    component="a"
-                    href={src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    sx={{
-                      display: "block",
-                      width: { xs: 112, sm: 140 },
-                      height: { xs: 112, sm: 140 },
-                      borderRadius: 2,
-                      overflow: "hidden",
-                      border: "1px solid rgba(11, 31, 58, 0.12)",
-                      boxShadow: "0 6px 16px rgba(8,22,43,0.12)",
-                      bgcolor: "#fff",
-                    }}
-                  >
-                    <Box
-                      component="img"
-                      src={src}
-                      alt="Proof of delivery"
-                      sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                    />
-                  </Box>
-                );
-              })}
-            </Stack>
-          </Stack>
-        ) : null}
-
-        {bookingInvoices.length > 0 || disputes.length > 0 ? (
-          <Stack
-            spacing={0.6}
-            sx={{
-              mt: 1.75,
-              p: 1.5,
-              borderRadius: 2,
-              bgcolor: HOME.warmWhite,
-              border: "1px solid rgba(11, 31, 58, 0.07)",
-            }}
-          >
-            {bookingInvoices.map((inv) => (
-              <Stack
-                key={inv.id}
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1}
-                alignItems={{ xs: "stretch", sm: "center" }}
-                justifyContent="space-between"
-              >
-                <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ flex: 1, minWidth: 0 }}>
-                  <ReceiptLongOutlinedIcon sx={{ fontSize: 16, color: HOME.inkSoft, mt: "2px" }} />
-                  <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-                    Invoice <strong>{inv.invoice_number}</strong>: {money(inv.total, inv.currency)} incl.
-                    VAT {money(inv.vat_amount, inv.currency)} · eTIMS{" "}
-                    {inv.etims_status === "simulated" ? "(test)" : inv.etims_status}
-                  </Typography>
-                </Stack>
-                <Stack
-                  direction="row"
-                  spacing={0.75}
-                  alignItems="center"
-                  sx={{
-                    alignSelf: { xs: "flex-start", sm: "center" },
-                    ml: { xs: 3.25, sm: 0 },
-                  }}
-                >
-                  <Tooltip title="View invoice">
-                    <IconButton
-                      size="small"
-                      onClick={() => onViewInvoice?.(inv)}
-                      aria-label="View invoice"
-                      sx={{
-                        border: "1px solid rgba(11, 31, 58, 0.18)",
-                        borderRadius: 2,
-                        color: HOME.navyDeep,
-                        width: 32,
-                        height: 32,
-                        "&:hover": {
-                          borderColor: HOME.gold,
-                          bgcolor: "rgba(241, 90, 34, 0.06)",
-                        },
-                      }}
-                    >
-                      <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
-                    </IconButton>
-                  </Tooltip>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={
-                      pdfBusyId === inv.id ? (
-                        <CircularProgress size={14} color="inherit" />
-                      ) : (
-                        <DownloadRoundedIcon sx={{ fontSize: 16 }} />
-                      )
-                    }
-                    disabled={pdfBusyId === inv.id}
-                    onClick={() => handleDownloadPdf(inv)}
-                    sx={{
-                      textTransform: "none",
-                      fontWeight: 750,
-                      fontSize: "0.75rem",
-                      borderRadius: 2,
-                      borderColor: "rgba(11, 31, 58, 0.18)",
-                      color: HOME.navyDeep,
-                      px: 1.25,
-                      py: 0.35,
-                      "&:hover": {
-                        borderColor: HOME.gold,
-                        bgcolor: "rgba(241, 90, 34, 0.06)",
-                      },
-                    }}
-                  >
-                    {pdfBusyId === inv.id ? "Preparing…" : "Download PDF"}
-                  </Button>
-                </Stack>
-              </Stack>
-            ))}
-            {disputes.map((d) => {
-              const statusLabel = String(d.status || "").replace(/_/g, " ");
-              const closed =
-                d.status === "resolved" || d.status === "rejected" || d.status === "approved";
-              const supportMessage = String(d.resolution_notes || "").trim();
-              return (
-                <Stack key={d.id} spacing={0.6}>
-                  <Stack direction="row" spacing={1} alignItems="flex-start">
-                    <ReportProblemOutlinedIcon sx={{ fontSize: 16, color: "#b26a00", mt: "2px" }} />
-                    <Typography sx={{ fontSize: "0.8rem", color: HOME.inkMuted }}>
-                      Report · {statusLabel}
-                      {d.approved_amount ? ` · approved ${money(d.approved_amount)}` : ""}
-                      {d.description ? (
-                        <>
-                          <br />
-                          <Box component="span" sx={{ color: HOME.navyDeep }}>
-                            {d.description.length > 120
-                              ? `${d.description.slice(0, 120)}…`
-                              : d.description}
-                          </Box>
-                        </>
-                      ) : null}
-                    </Typography>
-                  </Stack>
-                  {closed && supportMessage ? (
-                    <Box
-                      sx={{
-                        ml: 3.25,
-                        p: 1.1,
-                        borderRadius: 1.5,
-                        bgcolor: "rgba(241, 90, 34, 0.06)",
-                        border: "1px solid rgba(241, 90, 34, 0.18)",
-                      }}
-                    >
-                      <Typography
-                        sx={{
-                          fontSize: "0.68rem",
-                          fontWeight: 800,
-                          letterSpacing: "0.06em",
-                          textTransform: "uppercase",
-                          color: HOME.gold,
-                          mb: 0.35,
-                        }}
-                      >
-                        Message from LODIT support
-                      </Typography>
-                      <Typography
-                        sx={{
-                          fontSize: "0.8rem",
-                          color: HOME.navyDeep,
-                          lineHeight: 1.5,
-                          whiteSpace: "pre-wrap",
-                        }}
-                      >
-                        {supportMessage}
-                      </Typography>
-                    </Box>
-                  ) : null}
-                </Stack>
-              );
-            })}
-          </Stack>
-        ) : null}
-
-        {showActions ? (
-          <>
-            <Divider sx={{ my: 2, borderColor: "rgba(11, 31, 58, 0.08)" }} />
+          </Box>
+          {showActions ? (
             <Box
               component={motion.div}
               variants={actionRowVariants}
               initial="hidden"
               whileInView="show"
-              viewport={{ once: true, amount: 0.4 }}
-              sx={{
-                display: "flex",
-                flexDirection: { xs: "column", sm: "row" },
-                flexWrap: { xs: "nowrap", sm: "wrap" },
-                alignItems: { xs: "stretch", sm: "center" },
-                gap: { xs: 1.1, sm: 1.25 },
-                width: "100%",
-              }}
+              viewport={{ once: true, amount: 0.2 }}
+              sx={{ display: "flex", gap: 0.75, flex: { xs: [showPay, showRate, showDispute].filter(Boolean).length > 1 ? "1 1 100%" : "0 0 auto", sm: "0 0 auto" }, flexWrap: { xs: "wrap", sm: "nowrap" } }}
             >
-              {showPay ? (
-                <DeliveryActionButton
-                  tone="primary"
-                  fullWidth={isCompact}
-                  startIcon={<PaymentsRoundedIcon />}
-                  onClick={() => onPay(booking)}
-                >
-                  {pending ? "Complete payment" : "Pay now"}
-                </DeliveryActionButton>
-              ) : null}
-              {showRate ? (
-                <DeliveryActionButton
-                  tone="accent"
-                  fullWidth={isCompact}
-                  startIcon={<StarRoundedIcon />}
-                  onClick={() => onRate(booking)}
-                >
-                  Rate driver
-                </DeliveryActionButton>
-              ) : null}
               {showDispute ? (
-                <DeliveryActionButton
-                  tone="danger"
-                  fullWidth={isCompact}
-                  startIcon={<ReportProblemOutlinedIcon />}
-                  onClick={() => onDispute(booking)}
-                >
+                <DeliveryActionButton tone="danger" startIcon={<ReportProblemOutlinedIcon />} onClick={() => onDispute(booking)}>
                   Report a problem
                 </DeliveryActionButton>
               ) : null}
+              {showRate ? (
+                <DeliveryActionButton tone="accent" startIcon={<StarRoundedIcon />} onClick={() => onRate(booking)}>
+                  Rate driver
+                </DeliveryActionButton>
+              ) : null}
+              {showPay ? (
+                <DeliveryActionButton tone="primary" startIcon={<PaymentsRoundedIcon />} onClick={() => onPay(booking)}>
+                  {pending ? "Complete payment" : "Pay now"}
+                </DeliveryActionButton>
+              ) : null}
             </Box>
-          </>
-        ) : null}
+          ) : null}
+        </Box>
       </Box>
+
+      {hasDetails ? (
+        <Box
+          sx={{
+            px: CARD_PX,
+            pb: 1.25,
+            display: "grid",
+            gap: 0.75,
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
+          }}
+        >
+          {trackingItem?.receiver_code ? (
+            <DetailRow
+              icon={<KeyRoundedIcon />}
+              color={HOME.gold}
+              sx={{ bgcolor: "rgba(241,90,34,0.06)", borderColor: "rgba(241,90,34,0.25)" }}
+              action={
+                <Box
+                  sx={{
+                    px: 1.25,
+                    py: 0.3,
+                    bgcolor: HOME.navy,
+                    color: "#fff",
+                    fontWeight: 800,
+                    fontSize: "0.95rem",
+                    letterSpacing: "0.18em",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {trackingItem.receiver_code}
+                </Box>
+              }
+            >
+              <Typography sx={detailTitleSx}>Verification code</Typography>
+              <Typography sx={detailTextSx}>Share it with the recipient</Typography>
+            </DetailRow>
+          ) : null}
+
+          {proofPhotos.length > 0 ? (
+            <DetailRow
+              icon={<PhotoCameraRoundedIcon />}
+              color="#15803d"
+              action={
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {proofPhotos.map((proof) => {
+                    const src = mediaHref(proof.proof_url);
+                    return (
+                      <Box
+                        key={proof.id}
+                        component="a"
+                        href={src}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open proof photo"
+                        sx={{
+                          display: "block",
+                          width: 44,
+                          height: 44,
+                          overflow: "hidden",
+                          border: `1px solid ${TINT_LINE}`,
+                          bgcolor: "#fff",
+                          "&:hover img": { transform: "scale(1.08)" },
+                        }}
+                      >
+                        <Box
+                          component="img"
+                          src={src}
+                          alt="Proof of delivery"
+                          loading="lazy"
+                          sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block", transition: "transform 0.25s ease" }}
+                        />
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              }
+            >
+              <Typography sx={detailTitleSx}>Delivery proof photo</Typography>
+              <Typography sx={detailTextSx}>
+                {proofPhotos[0]?.recipient_name ? (
+                  <>Received by <strong>{proofPhotos[0].recipient_name}</strong></>
+                ) : (
+                  "Tap the photo to view it"
+                )}
+              </Typography>
+            </DetailRow>
+          ) : null}
+
+          {bookingInvoices.map((inv) => (
+            <DetailRow
+              key={inv.id}
+              icon={<ReceiptLongOutlinedIcon />}
+              color={BLUE}
+              action={
+                <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => onViewInvoice?.(inv)}
+                    aria-label="View invoice"
+                    title="View invoice"
+                    sx={{ ...smallBtnSx, px: 0 }}
+                  >
+                    <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    aria-label="Download PDF"
+                    title="Download PDF"
+                    startIcon={
+                      pdfBusyId === inv.id ? (
+                        <CircularProgress size={13} color="inherit" />
+                      ) : (
+                        <DownloadRoundedIcon />
+                      )
+                    }
+                    disabled={pdfBusyId === inv.id}
+                    onClick={() => handleDownloadPdf(inv)}
+                    sx={smallBtnSx}
+                  >
+                    PDF
+                  </Button>
+                </Stack>
+              }
+            >
+              <Typography sx={detailTitleSx}>Invoice {inv.invoice_number}</Typography>
+              <Typography sx={detailTextSx}>
+                {money(inv.total, inv.currency)} incl. VAT {money(inv.vat_amount, inv.currency)} · eTIMS{" "}
+                {inv.etims_status === "simulated" ? "(test)" : inv.etims_status}
+              </Typography>
+            </DetailRow>
+          ))}
+
+          {disputes.map((d) => {
+            const statusLabel = String(d.status || "").replace(/_/g, " ");
+            const closed =
+              d.status === "resolved" || d.status === "rejected" || d.status === "approved";
+            const supportMessage = String(d.resolution_notes || "").trim();
+            return (
+              <DetailRow key={d.id} icon={<ReportProblemOutlinedIcon />} color="#b26a00">
+                <Typography sx={detailTitleSx}>
+                  Report · <Box component="span" sx={{ textTransform: "capitalize" }}>{statusLabel}</Box>
+                  {d.approved_amount ? ` · approved ${money(d.approved_amount)}` : ""}
+                </Typography>
+                {d.description ? (
+                  <Typography sx={detailTextSx}>
+                    {d.description.length > 120 ? `${d.description.slice(0, 120)}…` : d.description}
+                  </Typography>
+                ) : null}
+                {closed && supportMessage ? (
+                  <Typography
+                    sx={{ mt: 0.5, pl: 1, borderLeft: `2px solid ${HOME.gold}`, fontSize: "0.76rem", color: HOME.navyDeep, lineHeight: 1.4, whiteSpace: "pre-wrap" }}
+                  >
+                    <Box component="span" sx={{ fontWeight: 800, color: HOME.gold }}>LODIT support: </Box>
+                    {supportMessage}
+                  </Typography>
+                ) : null}
+              </DetailRow>
+            );
+          })}
+        </Box>
+      ) : null}
     </Card>
   );
 }
@@ -1864,146 +1857,67 @@ export default function CustomerDeliveries() {
     <Box
       sx={{
         width: "100%",
-        minHeight: "100%",
-        bgcolor: HOME.warmWhite,
+        minHeight: { xs: "calc(100dvh - 64px)", sm: "calc(100dvh - 72px)" },
+        bgcolor: "#EAF0F8",
         boxSizing: "border-box",
         fontFamily: HOME.fontBody,
-        pb: { xs: 2, sm: 2.5, md: 3 },
+        pb: 11,
       }}
     >
-      {/* Full-bleed hero — flush under the navbar, same as Book a move */}
-      <Box
-        sx={{
-          width: "100%",
-          borderRadius: 0,
-          px: { xs: 2.5, sm: 4, md: 6, lg: 8 },
-          pt: { xs: 3.5, md: 4.5 },
-          pb: { xs: 3, md: 3.5 },
-          mb: 2.5,
-          color: "#fff",
-          background: `${HOME.heroBackgroundAccent}, ${HOME.navyGradient}`,
-          boxShadow: "0 16px 36px -14px rgba(6, 20, 40, 0.35)",
-          position: "relative",
-          overflow: "hidden",
-        }}
-      >
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          alignItems={{ xs: "flex-start", sm: "center" }}
-          justifyContent="space-between"
-          spacing={2}
-        >
-          <Stack direction="row" spacing={1.75} alignItems="center">
-            <Box
-              sx={{
-                width: 48,
-                height: 48,
-                borderRadius: 2.5,
-                display: "grid",
-                placeItems: "center",
-                bgcolor: "rgba(241, 90, 34, 0.18)",
-                border: "1px solid rgba(241, 90, 34, 0.38)",
-                color: HOME.goldMuted,
-                flexShrink: 0,
-              }}
-            >
-              <LocalShippingRoundedIcon sx={{ fontSize: 26 }} />
-            </Box>
-            <Box>
-              <Typography
-                sx={{
-                  fontFamily: HOME.fontDisplay,
-                  fontWeight: 900,
-                  color: "#fff",
-                  fontSize: { xs: "1.35rem", sm: "1.6rem" },
-                  letterSpacing: "-0.02em",
-                  lineHeight: 1.15,
-                }}
-              >
-                My deliveries
-              </Typography>
-              <Typography sx={{ color: "rgba(255,255,255,0.78)", fontSize: "0.9rem", mt: 0.35 }}>
-                Pay, track, rate and report problems without leaving LODIT.
-              </Typography>
-            </Box>
-          </Stack>
-
-          {!loading ? (
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-              <Chip
-                size="small"
-                label={`${bookings.length} ${bookings.length === 1 ? "delivery" : "deliveries"}`}
-                sx={{
-                  bgcolor: "rgba(255,255,255,0.12)",
-                  color: "#fff",
-                  fontWeight: 700,
-                  border: "1px solid rgba(255,255,255,0.2)",
-                }}
-              />
-            </Stack>
-          ) : null}
-        </Stack>
-      </Box>
-
-      <Box sx={{ px: { xs: 1.5, sm: 2.5, md: 3.5 }, width: "100%", boxSizing: "border-box" }}>
+      <Box sx={{ px: 0.75, pt: 0, width: "100%", boxSizing: "border-box" }}>
         {error ? (
-          <Alert severity="error" sx={{ mb: 2, borderRadius: 2.5 }}>
+          <Alert severity="error" sx={{ mb: 2, borderRadius: 0 }}>
             {error}
           </Alert>
         ) : null}
 
         {loading ? (
-          <Stack spacing={2.25} sx={{ width: "100%" }}>
+          <Stack spacing={1} sx={{ width: "100%" }}>
             {[0, 1, 2].map((i) => (
-              <Card
-                key={i}
-                elevation={0}
-                sx={{
-                  width: "100%",
-                  p: { xs: 2, sm: 2.5 },
-                  borderRadius: 3.5,
-                  border: "1px solid rgba(11, 31, 58, 0.08)",
-                  bgcolor: "#fff",
-                }}
-              >
-                <Stack spacing={1.5}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
-                    <Skeleton variant="text" width={160} height={28} />
-                    <Skeleton variant="rounded" width={72} height={24} sx={{ borderRadius: 999 }} />
-                  </Stack>
-                  <Skeleton variant="text" width="80%" height={20} />
-                  <Skeleton variant="text" width="65%" height={20} />
-                  <Stack direction="row" spacing={1} sx={{ pt: 0.5 }}>
-                    <Skeleton variant="rounded" width={88} height={34} sx={{ borderRadius: 2 }} />
-                    <Skeleton variant="rounded" width={88} height={34} sx={{ borderRadius: 2 }} />
-                    <Skeleton variant="rounded" width={100} height={34} sx={{ borderRadius: 2 }} />
-                  </Stack>
+              <Box key={i} sx={{ bgcolor: "#fff", border: `1px solid ${TINT_LINE}` }}>
+                <Skeleton variant="rectangular" height={34} sx={{ bgcolor: "rgba(22,62,120,0.14)" }} />
+                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2} sx={{ px: CARD_PX, py: 1.5 }}>
+                  <Skeleton variant="text" width="45%" height={36} />
+                  <Skeleton variant="rectangular" width={130} height={34} />
                 </Stack>
-              </Card>
+              </Box>
             ))}
           </Stack>
         ) : bookings.length === 0 ? (
           <Card
+            elevation={0}
             sx={{
               width: "100%",
-              p: { xs: 3.5, sm: 5 },
-              borderRadius: 3.5,
+              px: 3,
+              py: { xs: 5, sm: 8 },
+              borderRadius: 0,
               bgcolor: "#fff",
-              border: "1px dashed rgba(11, 31, 58, 0.2)",
-              boxShadow: "none",
+              border: `1px solid ${TINT_LINE}`,
+              borderTop: `3px solid ${HOME.gold}`,
               textAlign: "center",
             }}
           >
-            <LocalShippingRoundedIcon sx={{ fontSize: 40, color: HOME.inkSoft, mb: 1 }} />
-            <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1.05rem" }}>
+            <Box sx={{ width: 72, height: 72, mx: "auto", mb: 2.5, display: "grid", placeItems: "center", background: NAVY_BAND }}>
+              <LocalShippingRoundedIcon sx={{ fontSize: 34, color: "#fff" }} />
+            </Box>
+            <Typography sx={{ fontWeight: 800, color: HOME.navyDeep, fontSize: "1.25rem", letterSpacing: "-0.02em" }}>
               No deliveries yet
             </Typography>
-            <Typography sx={{ color: HOME.inkMuted, fontSize: "0.9rem", mt: 0.5 }}>
+            <Typography sx={{ color: HOME.inkMuted, fontSize: "0.92rem", mt: 0.75, maxWidth: 380, mx: "auto" }}>
               Book a move to track it, pay securely, and manage everything right here.
             </Typography>
+            <Button
+              component={RouterLink}
+              to="/customer/book"
+              variant="contained"
+              disableElevation
+              sx={{ mt: 3, px: 3, py: 1.1, borderRadius: 0, textTransform: "none", fontWeight: 750, bgcolor: HOME.gold, "&:hover": { bgcolor: "#d94e1c" } }}
+            >
+              Book a move
+            </Button>
           </Card>
         ) : (
-          <Stack spacing={2.25} sx={{ width: "100%" }}>
+          <Box sx={{ display: "grid", gap: 1, columnGap: 2.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 280px auto" } }}>
             {bookings.map((booking) => (
               <BookingCard
                 key={booking.id}
@@ -2017,7 +1931,7 @@ export default function CustomerDeliveries() {
                 onViewInvoice={setViewInvoice}
               />
             ))}
-          </Stack>
+          </Box>
         )}
 
       </Box>
