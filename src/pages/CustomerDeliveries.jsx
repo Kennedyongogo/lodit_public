@@ -65,7 +65,7 @@ const NAVY_BAND = "linear-gradient(120deg, #0B1F3A 0%, #163E78 70%, #2563B8 100%
 const TINT = "#F3F7FD";
 const TINT_LINE = "#DCE7F5";
 const BLUE = "#2563B8";
-const CARD_PX = { xs: 1.5, sm: 2 };
+const CARD_PX = { xs: 1.75, sm: 2.5 };
 
 const ACTION_TONES = {
   primary: {
@@ -103,9 +103,9 @@ function DeliveryActionButton({ children, startIcon, onClick, tone = "danger", s
         fontSize: "0.8rem",
         borderRadius: 0,
         px: { xs: 1, sm: 1.75 },
-        minHeight: 36,
+        minHeight: 38,
         lineHeight: 1.2,
-        flex: { xs: "1 1 0", sm: "0 0 auto" },
+        flex: { xs: "1 1 auto", md: "0 0 auto" },
         whiteSpace: "nowrap",
         "& .MuiButton-startIcon > *:nth-of-type(1)": { fontSize: "1rem" },
         ...ACTION_TONES[tone],
@@ -1265,32 +1265,32 @@ const eyebrowSx = {
 
 function RouteStop({ label, address, landmark, last = false }) {
   return (
-    <Box sx={{ display: "flex", gap: 1, minWidth: 0, flex: 1 }}>
+    <Box sx={{ display: "flex", gap: 1.25, minWidth: 0, flex: 1 }}>
       <Box sx={{ width: 16, flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center" }}>
         {last ? (
           <PlaceRoundedIcon sx={{ fontSize: 19, color: HOME.gold }} />
         ) : (
           <>
             <TripOriginRoundedIcon sx={{ fontSize: 14, color: BLUE, mt: "2px" }} />
-            <Box sx={{ display: { sm: "none" }, flex: 1, minHeight: 10, my: 0.25, borderLeft: "2px dashed #A9C1E4" }} />
+            <Box sx={{ display: { sm: "none" }, flex: 1, minHeight: 14, my: 0.5, borderLeft: "2px dashed #A9C1E4" }} />
           </>
         )}
       </Box>
-      <Box sx={{ minWidth: 0, flex: 1, pb: last ? 0 : { xs: 0.75, sm: 0 } }}>
-        <Typography sx={eyebrowSx}>{label}</Typography>
+      <Box sx={{ minWidth: 0, flex: 1, pb: last ? 0 : { xs: 1.25, sm: 0 } }}>
+        <Typography sx={{ ...eyebrowSx, mb: 0.4 }}>{label}</Typography>
         <Typography
           sx={{
             fontWeight: 700,
             color: HOME.navyDeep,
-            fontSize: "0.9rem",
-            lineHeight: 1.3,
+            fontSize: "0.95rem",
+            lineHeight: 1.4,
             overflowWrap: "anywhere",
           }}
         >
           {address || label}
         </Typography>
         {landmark ? (
-          <Typography sx={{ fontSize: "0.74rem", color: HOME.inkMuted, lineHeight: 1.35 }}>
+          <Typography sx={{ mt: 0.25, fontSize: "0.76rem", color: HOME.inkMuted, lineHeight: 1.4 }}>
             Landmark: {landmark}
           </Typography>
         ) : null}
@@ -1305,7 +1305,7 @@ function RouteLink({ distanceKm }) {
       direction="row"
       alignItems="center"
       spacing={0.5}
-      sx={{ display: { xs: "none", sm: "flex" }, flex: "0 1 110px", minWidth: 70, px: 1 }}
+      sx={{ display: { xs: "none", sm: "flex" }, flex: "0 1 160px", minWidth: 100, px: 1.5, alignSelf: "center" }}
     >
       <Box sx={{ flex: 1, borderTop: "2px dashed #A9C1E4" }} />
       {distanceKm > 0 ? (
@@ -1336,15 +1336,15 @@ function DeliveryProgress({ step }) {
     <Box
       role="list"
       aria-label="Delivery progress"
-      sx={{ display: "grid", gridTemplateColumns: `repeat(${TRACK_STEPS.length}, minmax(0, 1fr))`, gap: 0.4 }}
+      sx={{ display: "grid", gridTemplateColumns: `repeat(${TRACK_STEPS.length}, minmax(0, 1fr))`, gap: 0.6 }}
     >
       {TRACK_STEPS.map((label, i) => (
         <Box key={label} role="listitem" aria-current={i === step ? "step" : undefined}>
-          <Box sx={{ height: 4, bgcolor: i <= step ? color : TINT_LINE }} />
+          <Box sx={{ height: 5, bgcolor: i <= step ? color : TINT_LINE }} />
           <Typography
             sx={{
-              mt: 0.5,
-              fontSize: "0.68rem",
+              mt: 0.75,
+              fontSize: { xs: "0.68rem", sm: "0.74rem" },
               fontWeight: i === step ? 800 : 600,
               color: i <= step ? HOME.navyDeep : HOME.inkSoft,
               lineHeight: 1.2,
@@ -1360,15 +1360,15 @@ function DeliveryProgress({ step }) {
 }
 
 const detailTitleSx = { fontSize: "0.8rem", fontWeight: 750, color: HOME.navyDeep, lineHeight: 1.35 };
-const detailTextSx = { fontSize: "0.75rem", color: HOME.inkMuted, lineHeight: 1.4 };
+const detailTextSx = { mt: 0.25, fontSize: "0.76rem", color: HOME.inkMuted, lineHeight: 1.45 };
 
 function DetailRow({ icon, color, children, action, sx }) {
   return (
     <Stack
       direction="row"
-      spacing={1}
+      spacing={1.25}
       alignItems="center"
-      sx={{ px: 1, py: 0.75, minWidth: 0, bgcolor: TINT, border: `1px solid ${TINT_LINE}`, ...sx }}
+      sx={{ px: 1.25, py: 1.1, minWidth: 0, bgcolor: TINT, border: `1px solid ${TINT_LINE}`, ...sx }}
     >
       <Box
         sx={{
@@ -1441,6 +1441,7 @@ function BookingCard({
   const breakdown = booking.quote?.pricing_breakdown_json || {};
   const distanceKm = Number(breakdown.distance_km ?? breakdown.trip_distance_km);
   const step = trackStep(booking, delivery);
+  const hasFooter = step >= 0 || showActions;
   const hasDetails =
     Boolean(trackingItem?.receiver_code) ||
     proofPhotos.length > 0 ||
@@ -1468,11 +1469,6 @@ function BookingCard({
         border: `1px solid ${TINT_LINE}`,
         boxShadow: "0 8px 22px -18px rgba(11, 31, 58, 0.4)",
         overflow: "hidden",
-        display: { lg: "grid" },
-        gridTemplateColumns: { lg: "subgrid" },
-        gridColumn: { lg: "1 / -1" },
-        rowGap: 0,
-        "& > *": { gridColumn: { lg: "1 / -1" } },
         transition: "border-color 0.2s ease",
         "&:hover": { borderColor: "#A9C1E4" },
       }}
@@ -1483,11 +1479,11 @@ function BookingCard({
         alignItems="center"
         justifyContent="space-between"
         useFlexGap
-        sx={{ px: CARD_PX, py: 0.75, background: NAVY_BAND, columnGap: 1 }}
+        sx={{ px: CARD_PX, py: 1.1, background: NAVY_BAND, columnGap: 1 }}
       >
-        <Stack direction="row" alignItems="center" useFlexGap sx={{ minWidth: 0, flexWrap: "wrap", columnGap: 1.25 }}>
+        <Stack direction="row" alignItems="center" useFlexGap sx={{ minWidth: 0, flexWrap: "wrap", columnGap: 1.25, rowGap: 0.4 }}>
           <LocalShippingRoundedIcon sx={{ fontSize: 18, color: HOME.goldMuted, display: { xs: "none", sm: "block" } }} />
-          <Typography sx={{ color: "#fff", fontWeight: 800, fontSize: "0.85rem", overflowWrap: "anywhere" }}>
+          <Typography sx={{ color: "#fff", fontWeight: 800, fontSize: "0.9rem", overflowWrap: "anywhere" }}>
             {booking.booking_number || "Delivery"}
           </Typography>
           {bookedAt ? (
@@ -1512,48 +1508,42 @@ function BookingCard({
       <Box
         sx={{
           px: CARD_PX,
-          py: 1.25,
+          py: { xs: 1.75, sm: 2 },
           display: "grid",
           alignItems: "center",
-          columnGap: 2.5,
-          rowGap: 1.25,
+          columnGap: { md: 2.5, lg: 4 },
+          rowGap: 1.5,
           gridTemplateColumns: {
             xs: "minmax(0, 1fr)",
-            md: "minmax(0, 1fr) auto",
-            lg: "subgrid",
+            md: step < 0 && showActions ? "minmax(0, 1fr) auto auto" : "minmax(0, 1fr) minmax(190px, auto)",
           },
-          gridColumn: { lg: "1 / -1" },
           gridTemplateAreas: {
-            xs: step >= 0 ? '"route" "progress" "fare"' : '"route" "fare"',
-            md: step >= 0 ? '"route fare" "progress progress"' : '"route fare"',
-            lg: '"route progress fare"',
+            xs: ["route", step >= 0 && "progress", "fare", showActions && "actions"]
+              .filter(Boolean)
+              .map((area) => `"${area}"`)
+              .join(" "),
+            // Without a progress bar the actions share the row with the fare.
+            md:
+              step >= 0
+                ? '"route fare" "footer footer"'
+                : showActions
+                  ? '"route fare footer"'
+                  : '"route fare"',
           },
         }}
       >
-        <Box sx={{ gridArea: "route", display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { sm: "center" } }}>
+        <Box sx={{ gridArea: "route", display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { sm: "flex-start" } }}>
           <RouteStop label="Pickup" address={transport?.pickup_address_text} landmark={transport?.pickup_landmark} />
           <RouteLink distanceKm={distanceKm} />
           <RouteStop label="Drop-off" address={transport?.delivery_address_text} landmark={transport?.delivery_landmark} last />
         </Box>
 
-        {step >= 0 ? (
-          <Box sx={{ gridArea: "progress" }}>
-            <DeliveryProgress step={step} />
-          </Box>
-        ) : null}
-
-        {/* Fare and actions */}
+        {/* Fare */}
         <Box
           sx={{
             gridArea: "fare",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: { xs: "space-between", md: "flex-end" },
-            columnGap: 1.5,
-            rowGap: 1,
-            pt: { xs: 1.25, md: 0 },
-            pl: { md: 2 },
+            pt: { xs: 1.5, md: 0 },
+            pl: { md: 3 },
             borderTop: { xs: `1px solid ${TINT_LINE}`, md: "none" },
             borderLeft: { md: `1px solid ${TINT_LINE}` },
           }}
@@ -1564,7 +1554,7 @@ function BookingCard({
               sx={{
                 fontWeight: 900,
                 color: HOME.navyDeep,
-                fontSize: "1.15rem",
+                fontSize: "1.3rem",
                 letterSpacing: "-0.02em",
                 lineHeight: 1.25,
                 whiteSpace: "nowrap",
@@ -1578,10 +1568,10 @@ function BookingCard({
               alignItems="center"
               justifyContent={{ md: "flex-end" }}
               useFlexGap
-              sx={{ mt: 0.4, flexWrap: "wrap", columnGap: 1, rowGap: 0.4 }}
+              sx={{ mt: 0.6, flexWrap: "wrap", columnGap: 1, rowGap: 0.5 }}
             >
               {distanceKm > 0 ? (
-                <Typography sx={{ ...detailTextSx, display: { sm: "none" } }}>~{distanceKm.toFixed(1)} km</Typography>
+                <Typography sx={{ ...detailTextSx, mt: 0, display: { sm: "none" } }}>~{distanceKm.toFixed(1)} km</Typography>
               ) : null}
               {rating > 0 ? (
                 <Rating value={rating} readOnly size="small" aria-label={`Your rating: ${rating} of 5`} sx={{ fontSize: "0.95rem" }} />
@@ -1591,45 +1581,67 @@ function BookingCard({
                 color={paid ? "#2e7d32" : pending ? "#b26a00" : "#c62828"}
               />
             </Stack>
-
           </Box>
-          {showActions ? (
-            <Box
-              component={motion.div}
-              variants={actionRowVariants}
-              initial="hidden"
-              whileInView="show"
-              viewport={{ once: true, amount: 0.2 }}
-              sx={{ display: "flex", gap: 0.75, flex: { xs: [showPay, showRate, showDispute].filter(Boolean).length > 1 ? "1 1 100%" : "0 0 auto", sm: "0 0 auto" }, flexWrap: { xs: "wrap", sm: "nowrap" } }}
-            >
-              {showDispute ? (
-                <DeliveryActionButton tone="danger" startIcon={<ReportProblemOutlinedIcon />} onClick={() => onDispute(booking)}>
-                  Report a problem
-                </DeliveryActionButton>
-              ) : null}
-              {showRate ? (
-                <DeliveryActionButton tone="accent" startIcon={<StarRoundedIcon />} onClick={() => onRate(booking)}>
-                  Rate driver
-                </DeliveryActionButton>
-              ) : null}
-              {showPay ? (
-                <DeliveryActionButton tone="primary" startIcon={<PaymentsRoundedIcon />} onClick={() => onPay(booking)}>
-                  {pending ? "Complete payment" : "Pay now"}
-                </DeliveryActionButton>
-              ) : null}
-            </Box>
-          ) : null}
         </Box>
+
+        {/* Progress and actions */}
+        {hasFooter ? (
+          <Box
+            sx={{
+              gridArea: "footer",
+              // On phones the progress bar sits above the fare.
+              display: { xs: "contents", md: "flex" },
+              alignItems: "center",
+              gap: { md: 3, lg: 5 },
+              pt: { md: step >= 0 ? 1.5 : 0 },
+              borderTop: { md: step >= 0 ? `1px solid ${TINT_LINE}` : "none" },
+            }}
+          >
+              {step >= 0 ? (
+                <Box sx={{ gridArea: { xs: "progress", md: "auto" }, flex: { md: 1 }, minWidth: 0, maxWidth: { lg: "calc(100% - 380px)" } }}>
+                  <DeliveryProgress step={step} />
+                </Box>
+              ) : null}
+              {showActions ? (
+                <Box
+                  component={motion.div}
+                  variants={actionRowVariants}
+                  initial="hidden"
+                  whileInView="show"
+                  viewport={{ once: true, amount: 0.2 }}
+                  sx={{ gridArea: { xs: "actions", md: "auto" }, display: "flex", gap: 1, flexShrink: 0, ml: { md: "auto" }, flexWrap: { xs: "wrap", sm: "nowrap" } }}
+                >
+                  {showDispute ? (
+                    <DeliveryActionButton tone="danger" startIcon={<ReportProblemOutlinedIcon />} onClick={() => onDispute(booking)}>
+                      Report a problem
+                    </DeliveryActionButton>
+                  ) : null}
+                  {showRate ? (
+                    <DeliveryActionButton tone="accent" startIcon={<StarRoundedIcon />} onClick={() => onRate(booking)}>
+                      Rate driver
+                    </DeliveryActionButton>
+                  ) : null}
+                  {showPay ? (
+                    <DeliveryActionButton tone="primary" startIcon={<PaymentsRoundedIcon />} onClick={() => onPay(booking)}>
+                      {pending ? "Complete payment" : "Pay now"}
+                    </DeliveryActionButton>
+                  ) : null}
+                </Box>
+              ) : null}
+          </Box>
+        ) : null}
       </Box>
 
       {hasDetails ? (
         <Box
           sx={{
             px: CARD_PX,
-            pb: 1.25,
-            display: "grid",
-            gap: 0.75,
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
+            pb: { xs: 1.75, sm: 2 },
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 1,
+            // Items on the last row stretch to fill it.
+            "& > *": { flex: "1 1 340px", boxSizing: "border-box" },
           }}
         >
           {trackingItem?.receiver_code ? (
@@ -1875,8 +1887,8 @@ export default function CustomerDeliveries() {
           <Stack spacing={1} sx={{ width: "100%" }}>
             {[0, 1, 2].map((i) => (
               <Box key={i} sx={{ bgcolor: "#fff", border: `1px solid ${TINT_LINE}` }}>
-                <Skeleton variant="rectangular" height={34} sx={{ bgcolor: "rgba(22,62,120,0.14)" }} />
-                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2} sx={{ px: CARD_PX, py: 1.5 }}>
+                <Skeleton variant="rectangular" height={40} sx={{ bgcolor: "rgba(22,62,120,0.14)" }} />
+                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2} sx={{ px: CARD_PX, py: 4 }}>
                   <Skeleton variant="text" width="45%" height={36} />
                   <Skeleton variant="rectangular" width={130} height={34} />
                 </Stack>
@@ -1917,7 +1929,7 @@ export default function CustomerDeliveries() {
             </Button>
           </Card>
         ) : (
-          <Box sx={{ display: "grid", gap: 1, columnGap: 2.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 280px auto" } }}>
+          <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "minmax(0, 1fr)" }}>
             {bookings.map((booking) => (
               <BookingCard
                 key={booking.id}

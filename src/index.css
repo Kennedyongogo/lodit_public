@@ -507,6 +507,11 @@ button {
   animation: lodit-vehicle-idle var(--lodit-idle-ms, 6s) ease-in-out var(--lodit-idle-delay, 0s) infinite;
 }
 
+.lodit-vehicle-motion.is-idle.is-roaming {
+  animation-name: lodit-vehicle-roam;
+  animation-duration: calc(var(--lodit-idle-ms, 6s) * 1.6);
+}
+
 .lodit-vehicle-motion img {
   transition: transform 0.35s ease;
 }
@@ -524,6 +529,22 @@ button {
   }
   75% {
     transform: translate(3px, 0.5px);
+  }
+}
+
+@keyframes lodit-vehicle-roam {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-7px, -2px);
+  }
+  50% {
+    transform: translate(0, -3px);
+  }
+  75% {
+    transform: translate(7px, 1.5px);
   }
 }
 

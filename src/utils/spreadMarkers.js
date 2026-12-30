@@ -1,126 +1,130 @@
-import L from "leaflet";
+// Mirrors the spreading in lodit_logistics/lib/features/home/live_motion.dart.
 
-const BOX_W = 50;
-const BOX_H = 30;
-const MAX_SPREAD = 6;
-const CLUSTER_ZOOM = 15;
+/** Screen distance at which two vehicle icons count as overlapping. */
+const NEAR_X = 54;
+const NEAR_Y = 34;
+/** Room each scattered vehicle gets, including its idle drift. */
+const GAP_X = 68;
+const GAP_Y = 46;
+const GOLDEN_ANGLE = 2.399963;
+/** The customer's pin is drawn higher above its anchor than a vehicle is. */
+const PIN_LIFT = 16;
 
-const overlaps = (a, b) => Math.abs(a.x - b.x) < BOX_W && Math.abs(a.y - b.y) < BOX_H;
-
-/** Screen offsets that keep `count` vehicle icons from covering each other. */
-function fanOffsets(count) {
-  const gapX = 64;
-  const gapY = 44;
-  const grid = [
-    [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [1, 1], [-1, 1],
-  ];
-  // Symmetric layouts for the common small cases.
-  const small = {
-    2: [[-0.5, 0], [0.5, 0]],
-    3: [[0, -0.5], [-0.55, 0.5], [0.55, 0.5]],
-    4: [[-0.55, -0.5], [0.55, -0.5], [0.55, 0.5], [-0.55, 0.5]],
-    5: [[-0.55, -0.5], [0.55, -0.5], [-1, 0.5], [0, 0.5], [1, 0.5]],
-    6: [[-1, -0.5], [0, -0.5], [1, -0.5], [-1, 0.5], [0, 0.5], [1, 0.5]],
-  };
-  if (small[count]) return small[count].map(([x, y]) => L.point(x * gapX, y * gapY));
-
-  const cells = [...grid];
-  for (let ring = 2; cells.length < count; ring += 1) {
-    for (let y = -ring; y <= ring; y += 1) {
-      for (let x = -ring; x <= ring; x += 1) {
-        if (Math.max(Math.abs(x), Math.abs(y)) === ring) cells.push([x, y]);
-      }
-    }
-  }
-  return cells.slice(0, count).map(([x, y]) => L.point(x * gapX, y * gapY));
+export function hashId(id) {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
 }
 
-/**
- * Separate drivers whose map icons overlap at `zoom`.
- * Small groups are fanned out; large groups zoomed out become one cluster.
- */
-export function spreadDrivers(map, drivers = []) {
-  const zoom = map.getZoom();
-  const points = drivers
-    .filter((d) => Number.isFinite(Number(d.latitude)) && Number.isFinite(Number(d.longitude)))
-    .map((d) => ({ driver: d, p: map.project([Number(d.latitude), Number(d.longitude)], zoom) }))
-    // Stable order so polling does not reshuffle the icons.
-    .sort((a, b) => String(a.driver.id).localeCompare(String(b.driver.id)));
+/** A repeatable number in [0, 1) for a seed. */
+function noise(seed, salt) {
+  let h = Math.imul(seed ^ Math.imul(salt + 1, 0x9e3779b1), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
-  // Spatial hash so large fleets stay cheap to group.
+function grid(w, h) {
   const cells = new Map();
-  const cellKey = (cx, cy) => `${cx}:${cy}`;
-  const groups = [];
-  const groupOf = new Map();
-
-  for (const item of points) {
-    const cx = Math.floor(item.p.x / BOX_W);
-    const cy = Math.floor(item.p.y / BOX_H);
-    let group = null;
-    for (let dx = -1; dx <= 1 && !group; dx += 1) {
-      for (let dy = -1; dy <= 1 && !group; dy += 1) {
-        const hit = (cells.get(cellKey(cx + dx, cy + dy)) || []).find((o) => overlaps(o.p, item.p));
-        if (hit) group = groupOf.get(hit);
+  return {
+    add(p) {
+      const key = Math.floor(p.x / w) * 1048576 + Math.floor(p.y / h);
+      const cell = cells.get(key);
+      if (cell) cell.push(p);
+      else cells.set(key, [p]);
+    },
+    find(x, y, test) {
+      const cx = Math.floor(x / w);
+      const cy = Math.floor(y / h);
+      for (let i = -1; i <= 1; i += 1) {
+        for (let j = -1; j <= 1; j += 1) {
+          const cell = cells.get((cx + i) * 1048576 + cy + j);
+          if (cell) for (const o of cell) if (test(o)) return o;
+        }
       }
-    }
-    if (!group) {
-      group = [];
-      groups.push(group);
-    }
-    group.push(item);
-    groupOf.set(item, group);
-    const key = cellKey(cx, cy);
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key).push(item);
+      return null;
+    },
+  };
+}
+
+const hasPoint = (p) =>
+  p && p.latitude != null && p.longitude != null &&
+  Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude));
+
+/**
+ * Scatter drivers whose icons would cover each other, or the customer's pin,
+ * loosely around their real spot. Every driver keeps its own icon.
+ */
+export function spreadDrivers(map, drivers = [], me = null) {
+  const zoom = map.getZoom();
+  const project = (p) => map.project([Number(p.latitude), Number(p.longitude)], zoom);
+
+  const items = drivers
+    .filter(hasPoint)
+    .map((driver) => {
+      const p = project(driver);
+      return { driver, id: String(driver.id), x: p.x, y: p.y, group: null };
+    })
+    // Stable order so polling does not reshuffle the icons.
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const taken = grid(GAP_X * 1.3, GAP_Y * 1.3);
+  const free = (x, y, room = 1) =>
+    !taken.find(x, y, (o) => {
+      const dx = (o.x - x) / GAP_X;
+      const dy = (o.y - y) / GAP_Y;
+      return dx * dx + dy * dy < room * room;
+    });
+  if (hasPoint(me)) {
+    const p = project(me);
+    taken.add({ x: p.x, y: p.y - PIN_LIFT });
   }
 
-  const result = [];
-  for (const group of groups) {
-    if (group.length === 1) {
-      const { driver } = group[0];
-      result.push({
+  const near = grid(NEAR_X, NEAR_Y);
+  const touches = (a, b) => Math.abs(a.x - b.x) < NEAR_X && Math.abs(a.y - b.y) < NEAR_Y;
+  items.forEach((item) => near.add(item));
+  for (const item of items) {
+    const other = near.find(item.x, item.y, (o) => o !== item && touches(o, item));
+    if (other) {
+      const known = near.find(item.x, item.y, (o) => o.group && touches(o, item));
+      item.group = known ? known.group : { size: 0, placed: 0 };
+      item.group.size += 1;
+    } else if (!free(item.x, item.y, 0.85)) {
+      item.group = { size: 1, placed: 0 };
+    }
+  }
+  for (const item of items) if (!item.group) taken.add(item);
+
+  return items.map((item) => {
+    const { driver, group } = item;
+    if (!group) {
+      return {
         key: driver.id,
         driver,
         position: [Number(driver.latitude), Number(driver.longitude)],
-      });
-      continue;
+        scattered: false,
+      };
     }
 
-    const n = group.length;
-    const center = L.point(
-      group.reduce((s, g) => s + g.p.x, 0) / n,
-      group.reduce((s, g) => s + g.p.y, 0) / n
-    );
-    const hub = map.unproject(center, zoom);
+    const seed = hashId(item.id);
+    const turn = noise(seed, 0) * Math.PI * 2;
+    const room = 1 + noise(seed, 1) * (group.size > 30 ? 0.1 : 0.25);
+    // Small groups sit around the spot; big ones fill it from the middle out.
+    const inner = group.size > 1 && group.size <= 5 ? 0.6 : 0.15;
+    const start = Math.max(inner, Math.sqrt(group.placed * 0.42) - 0.6);
+    const step = group.size > 30 ? 0.1 : 0.04;
+    group.placed += 1;
 
-    if (n > MAX_SPREAD && zoom < CLUSTER_ZOOM) {
-      result.push({
-        key: `cluster-${group[0].driver.id}`,
-        driver: group[0].driver,
-        cluster: group.map((g) => g.driver),
-        position: [hub.lat, hub.lng],
-      });
-      continue;
+    let x = item.x;
+    let y = item.y;
+    for (let k = 0; k < 6000; k += 1) {
+      const r = Math.sqrt(start * start + k * step);
+      const a = turn + k * GOLDEN_ANGLE;
+      x = item.x + Math.cos(a) * r * GAP_X;
+      y = item.y + Math.sin(a) * r * GAP_Y;
+      if (free(x, y, room)) break;
     }
-
-    const offsets = fanOffsets(n);
-    group.forEach((g, i) => {
-      const pos = map.unproject(center.add(offsets[i]), zoom);
-      result.push({
-        key: g.driver.id,
-        driver: g.driver,
-        position: [pos.lat, pos.lng],
-        hub: [hub.lat, hub.lng],
-      });
-    });
-  }
-  return result;
-}
-
-export function zoomIntoCluster(map, cluster) {
-  const bounds = L.latLngBounds(cluster.map((d) => [Number(d.latitude), Number(d.longitude)]));
-  const fit = map.getBoundsZoom(bounds, false, L.point(80, 80));
-  // Identical positions have no extent, so step in until the icons spread out.
-  const target = Math.min(Math.max(map.getZoom() + 2, fit), Math.max(CLUSTER_ZOOM, map.getZoom() + 2));
-  map.setView(bounds.getCenter(), target);
+    taken.add({ x, y });
+    const pos = map.unproject([x, y], zoom);
+    return { key: driver.id, driver, position: [pos.lat, pos.lng], scattered: true };
+  });
 }

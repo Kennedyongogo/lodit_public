@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   MapContainer,
   Marker,
-  CircleMarker,
   Popup,
   Polyline,
   useMap,
@@ -39,7 +38,7 @@ import {
 } from "../components/common/JobRoute";
 import { sessionAuthHeaders, getUser, hasSession } from "../auth/sessionAuth";
 import { getRealtimeSocket } from "../hooks/realtimeSocket";
-import { spreadDrivers, zoomIntoCluster } from "../utils/spreadMarkers";
+import { hashId, spreadDrivers } from "../utils/spreadMarkers";
 
 const KENYA_CENTER = [-0.0236, 37.9062];
 const KENYA_ZOOM = 6;
@@ -94,22 +93,17 @@ function buildCustomerIcon(photo) {
 const vehicleIconFor = (vehicle) => vehicleIconFromVehicle(vehicle) || DEFAULT_VEHICLE_ICON;
 const driverIconCache = new Map();
 
-function driverVehicleIcon(vehicle, count = 1) {
+function driverVehicleIcon(vehicle) {
   const src = vehicleIconFor(vehicle);
-  const key = `${src}|${count}`;
+  const key = src;
   if (driverIconCache.has(key)) return driverIconCache.get(key);
   const w = 60;
   const h = 40;
-  const badge =
-    count > 1
-      ? `<span style="position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:#0B1F3A;color:#fff;border:2px solid #fff;font:800 11px/16px sans-serif;text-align:center;">${count}</span>`
-      : "";
   const icon = new L.DivIcon({
     className: "lodit-customer-vehicle-marker",
     html: `<div class="lodit-vehicle-motion">
       <div style="position:absolute;left:9px;right:9px;bottom:0;height:12px;border-radius:50%;background:rgba(241,90,34,.28);box-shadow:0 0 0 3px rgba(241,90,34,.14);"></div>
       <img src="${src}" alt="" draggable="false" style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;max-width:none;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 3px rgba(8,22,43,.35));"/>
-      ${badge}
     </div>`,
     iconSize: [w, h],
     iconAnchor: [w / 2, h - 6],
@@ -231,22 +225,10 @@ function DriverMarkerPopup({ driver }) {
   );
 }
 
-const LEG_STYLE = { color: "#16325A", weight: 1.5, opacity: 0.4, dashArray: "3 5" };
-
-function hashId(id) {
-  let h = 0;
-  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-}
-
 /** A nearby vehicle that glides between GPS updates and idles gently when parked. */
-function GlidingVehicleMarker({ driver, position, hub, zoom }) {
+function GlidingVehicleMarker({ driver, position, scattered, zoom }) {
   const markerRef = useRef(null);
-  const legRef = useRef(null);
   const [initialPosition] = useState(position);
-  const [initialLeg] = useState(() => [hub || position, position]);
-  const hubRef = useRef(hub);
-  hubRef.current = hub;
   const seed = hashId(driver.id);
   const facingRef = useRef(seed % 2 ? "scaleX(-1)" : "scaleX(1)");
   const movingRef = useRef(false);
@@ -263,20 +245,18 @@ function GlidingVehicleMarker({ driver, position, hub, zoom }) {
     root.style.setProperty("--lodit-idle-ms", `${5000 + (seed % 3000)}ms`);
     root.style.setProperty("--lodit-idle-delay", `-${seed % 5000}ms`);
     root.classList.toggle("is-idle", !movingRef.current);
+    root.classList.toggle("is-roaming", scattered);
     const img = root.querySelector("img");
     if (img) img.style.transform = facingRef.current;
-  }, [seed]);
+  }, [seed, scattered]);
 
   const place = useCallback((next) => {
     markerRef.current?.setLatLng(next);
-    if (hubRef.current) legRef.current?.setLatLngs([hubRef.current, next]);
   }, []);
 
   useEffect(() => {
     paintFacing();
-    const marker = markerRef.current;
-    if (marker) place(marker.getLatLng());
-  }, [icon, paintFacing, place, hub]);
+  }, [icon, paintFacing]);
 
   useEffect(() => {
     const marker = markerRef.current;
@@ -333,67 +313,40 @@ function GlidingVehicleMarker({ driver, position, hub, zoom }) {
   }, []);
 
   return (
-    <>
-      {hub ? (
-        <Polyline
-          ref={legRef}
-          positions={initialLeg}
-          pathOptions={LEG_STYLE}
-          interactive={false}
-        />
-      ) : null}
-      <Marker ref={markerRef} position={initialPosition} icon={icon} zIndexOffset={300}>
-        <Popup minWidth={180} maxWidth={240}>
-          <DriverMarkerPopup driver={driver} />
-        </Popup>
-      </Marker>
-    </>
+    <Marker ref={markerRef} position={initialPosition} icon={icon} zIndexOffset={300}>
+      <Popup minWidth={180} maxWidth={240}>
+        <DriverMarkerPopup driver={driver} />
+      </Popup>
+    </Marker>
   );
 }
 
-/** Nearby vehicles, fanned out where several share the same spot. */
-function NearbyVehicleMarkers({ drivers }) {
+/** Nearby vehicles, scattered loosely where several share the same spot. */
+function NearbyVehicleMarkers({ drivers, me }) {
   const map = useMap();
   const [zoom, setZoom] = useState(() => map.getZoom());
   useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
 
-  const items = useMemo(
-    () => spreadDrivers(map, drivers),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [map, drivers, zoom]
-  );
-  const hubs = useMemo(() => {
-    const seen = new Map();
-    for (const item of items) if (item.hub) seen.set(item.hub.join(","), item.hub);
-    return [...seen.entries()];
-  }, [items]);
+  // Ignore GPS jitter so the vehicles around the customer stay put.
+  const anchorRef = useRef(null);
+  if (!me) anchorRef.current = null;
+  else if (
+    !anchorRef.current ||
+    map.distance([anchorRef.current.latitude, anchorRef.current.longitude], [me.latitude, me.longitude]) > 40
+  ) {
+    anchorRef.current = me;
+  }
+  const anchor = anchorRef.current;
 
-  return (
-    <>
-      {hubs.map(([key, hub]) => (
-        <CircleMarker
-          key={`hub-${key}`}
-          center={hub}
-          radius={4}
-          interactive={false}
-          pathOptions={{ color: "#fff", weight: 2, fillColor: "#0B1F3A", fillOpacity: 0.85 }}
-        />
-      ))}
-      {items.map(({ key, driver, position, hub, cluster }) =>
-        cluster ? (
-          <Marker
-            key={key}
-            position={position}
-            icon={driverVehicleIcon(driver.vehicle, cluster.length)}
-            zIndexOffset={300}
-            eventHandlers={{ click: () => zoomIntoCluster(map, cluster) }}
-          />
-        ) : (
-          <GlidingVehicleMarker key={key} driver={driver} position={position} hub={hub} zoom={zoom} />
-        )
-      )}
-    </>
+  const items = useMemo(
+    () => spreadDrivers(map, drivers, anchor),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [map, drivers, anchor, zoom]
   );
+
+  return items.map(({ key, driver, position, scattered }) => (
+    <GlidingVehicleMarker key={key} driver={driver} position={position} scattered={scattered} zoom={zoom} />
+  ));
 }
 
 function trackingPhase(status, route) {
@@ -808,7 +761,7 @@ export default function CustomerMap() {
               </Marker>
             ) : null}
 
-            <NearbyVehicleMarkers drivers={nearbyDrivers} />
+            <NearbyVehicleMarkers drivers={nearbyDrivers} me={meLocation} />
 
             {tracking.map((item) => {
               const toDropoff =
