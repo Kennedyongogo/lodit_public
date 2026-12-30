@@ -512,39 +512,33 @@ button {
   animation-duration: calc(var(--lodit-idle-ms, 6s) * 1.6);
 }
 
-.lodit-vehicle-motion img {
-  transition: transform 0.35s ease;
+.lodit-vehicle-turn {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.6s ease;
 }
 
+/* Drifts along the vehicle's own axis, inside the rotated wrapper. */
 @keyframes lodit-vehicle-idle {
   0%,
   100% {
-    transform: translate(0, 0);
-  }
-  25% {
-    transform: translate(-3px, -1px);
+    transform: translateY(0);
   }
   50% {
-    transform: translate(0, -1.5px);
-  }
-  75% {
-    transform: translate(3px, 0.5px);
+    transform: translateY(-3px);
   }
 }
 
 @keyframes lodit-vehicle-roam {
   0%,
   100% {
-    transform: translate(0, 0);
+    transform: translateY(0);
   }
   25% {
-    transform: translate(-7px, -2px);
-  }
-  50% {
-    transform: translate(0, -3px);
+    transform: translateY(-6px);
   }
   75% {
-    transform: translate(7px, 1.5px);
+    transform: translateY(6px);
   }
 }
 
@@ -552,7 +546,7 @@ button {
   .lodit-vehicle-motion.is-idle {
     animation: none;
   }
-  .lodit-vehicle-motion img {
+  .lodit-vehicle-turn {
     transition: none;
   }
 }

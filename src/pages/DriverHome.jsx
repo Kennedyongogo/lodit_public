@@ -34,7 +34,6 @@ import { JobRouteLayer, useOfferRoutes } from "../components/common/JobRoute";
 import LiveVehicleMarker, {
   navigationRouteLine,
   pickPrimaryVehicle,
-  vehicleIconFromVehicle,
   vehicleKindFromVehicle,
   useTravelHeading,
 } from "../components/common/LiveVehicleMarker";
@@ -281,7 +280,6 @@ export default function DriverHome() {
   );
   const [mapBase, setMapBase] = useState("map");
   const [vehicleKind, setVehicleKind] = useState("van");
-  const [vehicleIcon, setVehicleIcon] = useState(null);
 
   const { location, error: geoError, lastSyncedAt, online } = useLiveLocation({
     enabled: Boolean(user && hasSession()),
@@ -346,7 +344,6 @@ export default function DriverHome() {
     setHasVehicle(vehicles.length > 0);
     const primaryVehicle = pickPrimaryVehicle(vehicles);
     setVehicleKind(vehicleKindFromVehicle(primaryVehicle));
-    setVehicleIcon(vehicleIconFromVehicle(primaryVehicle));
     setHasCost(Boolean(withCost));
     setHasImage(withImage);
     setHasDocuments(withDocs);
@@ -901,7 +898,6 @@ export default function DriverHome() {
                         latitude={Number(location.latitude)}
                         longitude={Number(location.longitude)}
                         kind={vehicleKind}
-                        iconSrc={vehicleIcon}
                         heading={heading}
                         glideMs={3000}
                         routeLine={navigationRouteLine(

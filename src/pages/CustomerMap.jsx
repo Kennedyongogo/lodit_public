@@ -27,8 +27,8 @@ import BasemapLayer, { BasemapSwitch } from "../components/common/Basemap";
 import LiveVehicleMarker, {
   navigationDrawLine,
   navigationRouteLine,
-  DEFAULT_VEHICLE_ICON,
-  vehicleIconFromVehicle,
+  vehicleKindFromVehicle,
+  vehicleSvg,
 } from "../components/common/LiveVehicleMarker";
 import {
   pickupPinIcon,
@@ -90,26 +90,25 @@ function buildCustomerIcon(photo) {
   });
 }
 
-const vehicleIconFor = (vehicle) => vehicleIconFromVehicle(vehicle) || DEFAULT_VEHICLE_ICON;
 const driverIconCache = new Map();
 
 function driverVehicleIcon(vehicle) {
-  const src = vehicleIconFor(vehicle);
-  const key = src;
-  if (driverIconCache.has(key)) return driverIconCache.get(key);
-  const w = 60;
-  const h = 40;
+  const kind = vehicleKindFromVehicle(vehicle);
+  if (driverIconCache.has(kind)) return driverIconCache.get(kind);
+  const size = 44;
+  const src = `data:image/svg+xml,${encodeURIComponent(vehicleSvg(kind))}`;
   const icon = new L.DivIcon({
     className: "lodit-customer-vehicle-marker",
-    html: `<div class="lodit-vehicle-motion">
-      <div style="position:absolute;left:9px;right:9px;bottom:0;height:12px;border-radius:50%;background:rgba(241,90,34,.28);box-shadow:0 0 0 3px rgba(241,90,34,.14);"></div>
-      <img src="${src}" alt="" draggable="false" style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;max-width:none;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 3px rgba(8,22,43,.35));"/>
+    html: `<div class="lodit-vehicle-turn">
+      <div class="lodit-vehicle-motion">
+        <img src="${src}" alt="" draggable="false" style="display:block;width:${size}px;height:${size}px;max-width:none;filter:drop-shadow(0 1px 2px rgba(8,22,43,.4));"/>
+      </div>
     </div>`,
-    iconSize: [w, h],
-    iconAnchor: [w / 2, h - 6],
-    popupAnchor: [0, -(h - 6)],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -16],
   });
-  driverIconCache.set(key, icon);
+  driverIconCache.set(kind, icon);
   return icon;
 }
 
@@ -125,25 +124,68 @@ function FitToMe({ me, enabled }) {
     }
     if (me?.latitude == null || me?.longitude == null) return;
 
-    // Never change zoom while following — only pan to the true location.
+    // Zoom in from the country view once; after that only pan.
     followArmed.current = true;
-    map.panTo([me.latitude, me.longitude], { animate: true });
+    if (map.getZoom() < 10) map.setView([me.latitude, me.longitude], 14, { animate: false });
+    else map.panTo([me.latitude, me.longitude], { animate: true });
   }, [enabled, map, me]);
 
   return null;
 }
 
-/** Keep the map centered on the live delivery vehicle while the customer monitors. */
+/** Part of the map left clear of the tracking card and controls. */
+function clearArea(map) {
+  const { x, y } = map.getSize();
+  const beside = x >= 700 || y < 500;
+  const top = Math.min(beside ? 80 : 250, y * 0.4);
+  const right = beside ? Math.min(340, x * 0.55) : 40;
+  const bottom = Math.min(90, y * 0.25);
+  return { top, right, bottom, left: 50 };
+}
+
+/** Frame the trip once per leg, then keep the delivery vehicle in view. */
 function FollowTrackedDriver({ tracking, enabled }) {
   const map = useMap();
-  const target = tracking.find(
+  const framed = useRef("");
+  const trip = tracking.find(
     (item) => item.driver?.latitude != null && item.driver?.longitude != null
-  )?.driver;
+  );
+  const target = trip?.driver;
+  const tripRef = useRef(trip);
+  tripRef.current = trip;
+  const key = trip ? `${trip.booking_id}:${trip.route?.phase || trip.delivery_status}` : "";
 
   useEffect(() => {
+    if (!enabled) framed.current = "";
     if (!enabled || target?.latitude == null || target?.longitude == null) return;
-    map.panTo([target.latitude, target.longitude], { animate: true });
-  }, [enabled, map, target?.latitude, target?.longitude]);
+    const at = [target.latitude, target.longitude];
+    const pad = clearArea(map);
+    if (framed.current !== key || map.getZoom() < 10) {
+      framed.current = key;
+      const t = tripRef.current;
+      const stop = t.route?.phase === "to_dropoff" ? t.dropoff : t.pickup;
+      const points = stop ? [at, [stop.lat, stop.lng]] : [at];
+      const ahead = navigationDrawLine(t.route);
+      if (Array.isArray(ahead)) points.push(...ahead);
+      map.fitBounds(L.latLngBounds(points), {
+        maxZoom: 16,
+        paddingTopLeft: [pad.left, pad.top],
+        paddingBottomRight: [pad.right, pad.bottom],
+        animate: false,
+      });
+      return;
+    }
+    const size = map.getSize();
+    const p = map.latLngToContainerPoint(at);
+    const slack = 10;
+    const inside =
+      p.x > pad.left - slack && p.x < size.x - pad.right + slack &&
+      p.y > pad.top - slack && p.y < size.y - pad.bottom + slack;
+    if (inside) return;
+    const cx = (pad.left + size.x - pad.right) / 2;
+    const cy = (pad.top + size.y - pad.bottom) / 2;
+    map.panBy([p.x - cx, p.y - cy], { animate: true, duration: 1, easeLinearity: 1, noMoveStart: true });
+  }, [enabled, map, key, target?.latitude, target?.longitude]);
 
   return null;
 }
@@ -230,7 +272,8 @@ function GlidingVehicleMarker({ driver, position, scattered, zoom }) {
   const markerRef = useRef(null);
   const [initialPosition] = useState(position);
   const seed = hashId(driver.id);
-  const facingRef = useRef(seed % 2 ? "scaleX(-1)" : "scaleX(1)");
+  // Parked vehicles each face their own way until they move.
+  const facingRef = useRef(Math.round((seed * 137.508) % 360));
   const movingRef = useRef(false);
   const motionRef = useRef(null);
   const icon = driverVehicleIcon(driver.vehicle);
@@ -240,14 +283,21 @@ function GlidingVehicleMarker({ driver, position, scattered, zoom }) {
   const [lat, lng] = position;
 
   const paintFacing = useCallback(() => {
-    const root = markerRef.current?.getElement()?.querySelector(".lodit-vehicle-motion");
+    const turn = markerRef.current?.getElement()?.querySelector(".lodit-vehicle-turn");
+    const root = turn?.querySelector(".lodit-vehicle-motion");
     if (!root) return;
     root.style.setProperty("--lodit-idle-ms", `${5000 + (seed % 3000)}ms`);
     root.style.setProperty("--lodit-idle-delay", `-${seed % 5000}ms`);
     root.classList.toggle("is-idle", !movingRef.current);
     root.classList.toggle("is-roaming", scattered);
-    const img = root.querySelector("img");
-    if (img) img.style.transform = facingRef.current;
+    if (!turn.style.transform) {
+      // Face the right way at once when the vehicle first appears.
+      turn.style.transition = "none";
+      turn.style.transform = `rotate(${facingRef.current}deg)`;
+      void turn.offsetWidth;
+      turn.style.transition = "";
+    }
+    turn.style.transform = `rotate(${facingRef.current}deg)`;
   }, [seed, scattered]);
 
   const place = useCallback((next) => {
@@ -271,11 +321,9 @@ function GlidingVehicleMarker({ driver, position, scattered, zoom }) {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
     if (moved > 5) {
-      const dLng = gps.lng - prev.gps.lng;
-      const dLat = gps.lat - prev.gps.lat;
-      if (Math.abs(dLng) > Math.abs(dLat) * 0.35) {
-        facingRef.current = dLng > 0 ? "scaleX(-1)" : "scaleX(1)";
-      }
+      const next = bearingDeg(prev.gps.lat, prev.gps.lng, gps.lat, gps.lng);
+      // Keep counting past 360 so the turn takes the short way round.
+      facingRef.current += ((((next - facingRef.current) % 360) + 540) % 360) - 180;
     }
 
     const from = marker.getLatLng();
@@ -455,9 +503,15 @@ export default function CustomerMap() {
 
   useEffect(() => {
     let cancelled = false;
+    let busy = false;
     const loadTracking = async () => {
+      if (busy) return;
+      busy = true;
       try {
-        const res = await fetch("/api/jobs/customer/active", { headers: sessionAuthHeaders() });
+        const res = await fetch("/api/jobs/customer/active", {
+          headers: sessionAuthHeaders(),
+          signal: AbortSignal.timeout?.(15000),
+        });
         if (!res.ok) return;
         const body = await res.json().catch(() => ({}));
         if (cancelled) return;
@@ -508,6 +562,8 @@ export default function CustomerMap() {
         );
       } catch {
         /* next poll retries */
+      } finally {
+        busy = false;
       }
     };
     void loadTracking();
@@ -723,7 +779,7 @@ export default function CustomerMap() {
             }}
           >
             <BasemapLayer base={mapBase} maxZoom={MAP_MAX_ZOOM} />
-            <FitToMe me={meLocation} enabled={followMe && tracking.length === 0} />
+            <FitToMe me={meLocation} enabled={followMe && (tracking.length === 0 || !followDriver)} />
             <FollowTrackedDriver
               tracking={tracking}
               enabled={Boolean(followDriver && tracking.length)}
@@ -860,16 +916,10 @@ export default function CustomerMap() {
                   <LiveVehicleMarker
                     latitude={item.driver.latitude}
                     longitude={item.driver.longitude}
-                    iconSrc={vehicleIconFor(
+                    kind={vehicleKindFromVehicle(
                       item.driver.vehicle || vehicleByDriver.get(item.driver.id)
                     )}
-                    heading={
-                      item.driver.heading ??
-                      prevDriverPosRef.current.get(item.booking_id)?.heading ??
-                      0
-                    }
-                    glideMs={5500}
-                    maxSnapOffsetM={220}
+                    glideMs={6000}
                     routeLine={snapLine}
                     popupHtml={`<strong>${item.driver.full_name || "Your driver"}</strong><br/>Live delivery tracking`}
                   />

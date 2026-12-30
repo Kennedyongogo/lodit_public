@@ -3,61 +3,36 @@ import L from "leaflet";
 import { useMap } from "react-leaflet";
 import { sessionAuthHeaders } from "../../auth/sessionAuth";
 import { vehicleIconSrc } from "../../utils/vehicleIcons.generated";
-
-const PALETTE = {
-  body: "#0B1F3A",
-  accent: "#F15A22",
-  glass: "#CFE3F5",
-  wheel: "#0a0f18",
-};
-
-// Top-down silhouettes (front of vehicle points up at rotation 0).
-const SHAPES = {
-  pickup: { cab: { y: 6, h: 12, w: 16 }, body: { y: 18, h: 18, w: 17 } },
-  van: { cab: { y: 5, h: 9, w: 18 }, body: { y: 14, h: 25, w: 20 } },
-  truck: { cab: { y: 5, h: 11, w: 17 }, body: { y: 16, h: 23, w: 21 } },
-  trailer: { cab: { y: 6, h: 9, w: 15 }, body: { y: 15, h: 27, w: 23 } },
-};
+import { TOP_VIEW_ICONS, TOP_VIEW_MODELS } from "../../utils/topViewIcons.generated";
 
 /**
- * Map a vehicle_type (code/name from the API) to a silhouette kind.
+ * Map a vehicle_type (code/name from the API) to an overhead icon.
  * Falls back to a van when the type is unknown.
  */
 export function vehicleKindFromType(code, name) {
+  if (TOP_VIEW_ICONS[code]) return code;
   const key = `${code || ""} ${name || ""}`.toLowerCase();
-  if (key.includes("trailer") || key.includes("semi")) return "trailer";
-  if (key.includes("lorry") || key.includes("truck")) return "truck";
+  if (/boda|motor|bike/.test(key)) return "boda_boda";
+  if (/tuk|rickshaw/.test(key)) return "tuk_tuk";
+  if (/trailer|semi|prime/.test(key)) return "trailer";
+  if (/light.?truck/.test(key)) return "light_truck";
+  if (/lorry|truck/.test(key)) return "lorry";
   if (key.includes("pickup")) return "pickup";
-  if (key.includes("van")) return "van";
+  if (key.includes("matatu")) return "matatu";
   return "van";
 }
 
 export function vehicleKindFromVehicle(vehicle) {
-  return vehicleKindFromType(vehicle?.vehicle_type?.code, vehicle?.vehicle_type?.name);
+  const src = vehicleIconSrc(vehicle?.make?.trim(), vehicle?.model?.trim());
+  const model = src?.split("/").pop().replace(".svg", "");
+  return (
+    TOP_VIEW_MODELS[model] ||
+    vehicleKindFromType(
+      vehicle?.vehicle_type_code || vehicle?.vehicle_type?.code,
+      vehicle?.vehicle_type_name || vehicle?.vehicle_type?.name
+    )
+  );
 }
-
-// Representative art for custom vehicles that are not in the catalog.
-const TYPE_ICONS = {
-  boda_boda: ["Bajaj", "Boxer 150 HD"],
-  tuk_tuk: ["Bajaj", "RE Compact"],
-  matatu: ["Toyota", "Hiace Matatu"],
-  pickup: ["Toyota", "Hilux"],
-  van: ["Toyota", "Hiace"],
-  light_truck: ["Isuzu", "NPR"],
-  lorry: ["Isuzu", "FRR"],
-  trailer: ["Isuzu", "EXZ"],
-};
-
-/** Catalog icon for a registered vehicle, falling back to its type. */
-export function vehicleIconFromVehicle(vehicle) {
-  if (!vehicle) return null;
-  const exact = vehicleIconSrc(vehicle.make?.trim(), vehicle.model?.trim());
-  if (exact) return exact;
-  const fallback = TYPE_ICONS[vehicle.vehicle_type_code || vehicle.vehicle_type?.code];
-  return fallback ? vehicleIconSrc(...fallback) : null;
-}
-
-export const DEFAULT_VEHICLE_ICON = vehicleIconSrc(...TYPE_ICONS.van);
 
 export function pickPrimaryVehicle(vehicles = []) {
   return (
@@ -91,61 +66,21 @@ export function useTravelHeading(location) {
   return heading;
 }
 
+/** Overhead art with the front pointing north. */
 export function vehicleSvg(kind) {
-  const s = SHAPES[kind] || SHAPES.van;
-  const cabX = 22 - s.cab.w / 2;
-  const bodyX = 22 - s.body.w / 2;
-  const frontY = s.cab.y + s.cab.h - 3;
-  const rearY = s.body.y + s.body.h - 8;
-  const wheel = (x, y) =>
-    `<rect x="${x}" y="${y}" width="3.5" height="7" rx="1.2" fill="${PALETTE.wheel}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44">
-    ${wheel(cabX - 2.5, frontY)}${wheel(cabX + s.cab.w - 1, frontY)}
-    ${wheel(bodyX - 2.5, rearY)}${wheel(bodyX + s.body.w - 1, rearY)}
-    <rect x="${bodyX}" y="${s.body.y}" width="${s.body.w}" height="${s.body.h}" rx="3"
-      fill="${PALETTE.body}" stroke="#ffffff" stroke-width="1.4"/>
-    <rect x="${cabX}" y="${s.cab.y}" width="${s.cab.w}" height="${s.cab.h}" rx="3.5"
-      fill="${PALETTE.body}" stroke="#ffffff" stroke-width="1.4"/>
-    <rect x="${cabX + 2.5}" y="${s.cab.y + 1.8}" width="${s.cab.w - 5}" height="${s.cab.h * 0.42}" rx="1.5"
-      fill="${PALETTE.glass}"/>
-    <rect x="${bodyX + 3}" y="${s.body.y + 3}" width="${s.body.w - 6}" height="2" rx="1"
-      fill="${PALETTE.accent}"/>
-  </svg>`;
+  return TOP_VIEW_ICONS[kind] || TOP_VIEW_ICONS.van;
 }
 
-/** Side-view art faces left; mirror it when travelling east. */
-function sideViewTransform(angleDeg, current = "scaleX(1)") {
-  const a = ((angleDeg % 360) + 360) % 360;
-  if (a > 15 && a < 165) return "scaleX(-1)";
-  if (a > 195 && a < 345) return "scaleX(1)";
-  return current;
-}
-
-function buildModelVehicleIcon(src, angleDeg) {
-  const w = 72;
-  const h = 48;
+function buildVehicleIcon(kind, angleDeg) {
+  const size = 56;
   return L.divIcon({
     className: "lodit-driver-vehicle-marker",
-    html: `<div style="position:relative;width:${w}px;height:${h}px;">
-      <div style="position:absolute;left:12px;right:12px;bottom:0;height:14px;border-radius:50%;background:rgba(241,90,34,.28);box-shadow:0 0 0 4px rgba(241,90,34,.14);"></div>
-      <img data-vehicle-flip src="${src}" alt="" draggable="false" style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;max-width:none;transform:${sideViewTransform(angleDeg)};filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 4px 4px rgba(8,22,43,.35));"/>
+    html: `<div style="position:relative;width:${size}px;height:${size}px;">
+      <div style="position:absolute;inset:4px;border-radius:50%;background:rgba(241,90,34,.16);box-shadow:0 0 0 4px rgba(241,90,34,.1);"></div>
+      <div data-vehicle-rot style="position:absolute;inset:0;transform:rotate(${angleDeg}deg);filter:drop-shadow(0 2px 3px rgba(8,22,43,.4));">${vehicleSvg(kind).replace('width="64" height="64"', `width="${size}" height="${size}"`)}</div>
     </div>`,
-    iconSize: [w, h],
-    iconAnchor: [w / 2, h - 7],
-    popupAnchor: [0, -(h - 7)],
-  });
-}
-
-function buildVehicleIcon(kind, angleDeg, iconSrc) {
-  if (iconSrc) return buildModelVehicleIcon(iconSrc, angleDeg);
-  return L.divIcon({
-    className: "lodit-driver-vehicle-marker",
-    html: `<div style="position:relative;width:52px;height:52px;">
-      <div style="position:absolute;inset:0;border-radius:50%;background:rgba(241,90,34,.18);box-shadow:0 0 0 5px rgba(241,90,34,.1);"></div>
-      <div data-vehicle-rot style="position:absolute;left:4px;top:4px;width:44px;height:44px;transform:rotate(${angleDeg}deg);transition:transform .25s linear;filter:drop-shadow(0 6px 8px rgba(8,22,43,.35));">${vehicleSvg(kind)}</div>
-    </div>`,
-    iconSize: [52, 52],
-    iconAnchor: [26, 26],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -22],
   });
 }
@@ -196,6 +131,20 @@ function normalizeLine(routeLine) {
     .filter(Boolean);
 }
 
+/** Snap only this close to the road; farther away the raw GPS is shown. */
+const SNAP_M = 60;
+/** Backward movement below this is treated as GPS jitter. */
+const JITTER_M = 25;
+/** Routes shorter than this would pin the vehicle to one spot. */
+const MIN_ROAD_M = 150;
+const JUMP_M = 1000;
+
+function lineLength(line) {
+  let total = 0;
+  for (let i = 1; i < line.length; i++) total += haversineM(line[i - 1], line[i]);
+  return total;
+}
+
 /** Project a GPS point onto the nearest road segment of the route. */
 function snapToRoute(point, line) {
   if (!line.length) return null;
@@ -235,93 +184,88 @@ function snapToRoute(point, line) {
   return best;
 }
 
-/** Build the road path from one snapped point to a later snapped point. */
-function pathAlongRoute(line, fromSnap, toSnap) {
-  if (!fromSnap || !toSnap || line.length < 2) {
-    return [fromSnap || toSnap].filter(Boolean);
+/** Build the road path between two snapped points, in either direction. */
+function pathAlongRoute(line, from, to) {
+  const points = [{ lat: from.lat, lng: from.lng }];
+  if (to.distM >= from.distM) {
+    for (let i = from.segIndex + 1; i <= to.segIndex; i++) points.push(line[i]);
+  } else {
+    for (let i = from.segIndex; i > to.segIndex; i--) points.push(line[i]);
   }
+  points.push({ lat: to.lat, lng: to.lng });
+  return points;
+}
 
-  // If GPS jumped backward a bit, still move forward on the line when possible.
-  let start = fromSnap;
-  let end = toSnap;
-  if (end.distM + 8 < start.distM) {
-    // Large backward jump (reroute / new polyline) — just go to the new snap.
-    return [{ lat: end.lat, lng: end.lng }];
-  }
-
-  const points = [{ lat: start.lat, lng: start.lng }];
-  for (let i = start.segIndex + 1; i <= end.segIndex; i++) {
-    points.push(line[i]);
-  }
-  points.push({ lat: end.lat, lng: end.lng });
-
-  // Drop tiny duplicates.
-  const cleaned = [];
-  for (const p of points) {
-    const prev = cleaned[cleaned.length - 1];
-    if (!prev || haversineM(prev, p) > 0.4) cleaned.push(p);
-  }
-  return cleaned.length ? cleaned : [{ lat: end.lat, lng: end.lng }];
+/** Signed shortest turn from one heading to another. */
+function turnBetween(from, to) {
+  return ((((to - from) % 360) + 540) % 360) - 180;
 }
 
 function setMarkerHeading(marker, angleRef, nextDeg) {
   if (!Number.isFinite(nextDeg)) return;
-  const cur = angleRef.current;
-  const diff = ((((nextDeg - cur) % 360) + 540) % 360) - 180;
-  angleRef.current = cur + diff;
-  const root = marker?.getElement();
-  const el = root?.querySelector("[data-vehicle-rot]");
+  angleRef.current += turnBetween(angleRef.current, nextDeg);
+  const el = marker?.getElement()?.querySelector("[data-vehicle-rot]");
   if (el) el.style.transform = `rotate(${angleRef.current}deg)`;
-  const flip = root?.querySelector("[data-vehicle-flip]");
-  if (flip) flip.style.transform = sideViewTransform(angleRef.current, flip.style.transform);
+}
+
+/** Direction of the road just ahead of a snapped point. */
+function roadHeading(line, snap) {
+  for (let i = snap.segIndex + 1; i < line.length; i++) {
+    if (haversineM(snap, line[i]) > 15 || i === line.length - 1) {
+      return haversineM(snap, line[i]) > 1 ? bearingDeg(snap, line[i]) : null;
+    }
+  }
+  return null;
+}
+
+/** Moves no vehicle could make between two fixes are shown at once. */
+function isTeleport(meters, gapMs) {
+  if (meters > JUMP_M) return true;
+  return meters > 250 && meters / (Math.max(gapMs, 1000) / 1000) > 70;
 }
 
 /**
- * Vehicle-shaped live marker.
- * When `routeLine` is provided, snaps GPS to that road polyline and glides along it (Uber-style).
- * Without a route, falls back to a straight glide between fixes.
+ * Overhead vehicle marker that turns with the direction of travel.
+ * Near `routeLine` it follows the road both ways; elsewhere it glides
+ * straight between fixes.
  */
 export default function LiveVehicleMarker({
   latitude,
   longitude,
   kind = "van",
-  /** Catalog model icon URL; replaces the top-down silhouette when set. */
-  iconSrc = null,
   heading = 0,
   popupHtml = "",
-  /** Glide duration between GPS fixes (ms). */
+  /** Longest glide between GPS fixes (ms). Shorter gaps glide faster. */
   glideMs = 900,
-  /** Active road polyline [[lat,lng], ...] — vehicle follows this instead of jumping. */
+  /** Active road polyline [[lat,lng], ...]. */
   routeLine = null,
-  /** Ignore GPS more than this many meters off the route (keep last on-road spot). */
-  maxSnapOffsetM = 120,
-  /** Fires as the on-road (or gliding) display position updates — for Uber-style follow-cam. */
+  /** GPS farther than this from the route is shown where it really is. */
+  maxSnapOffsetM = SNAP_M,
+  /** Fires as the display position updates, for a follow camera. */
   onDisplayPosition = null,
 }) {
   const map = useMap();
   const markerRef = useRef(null);
   const posRef = useRef({ lat: latitude, lng: longitude });
   const angleRef = useRef(Number.isFinite(heading) ? heading : 0);
+  const facedRef = useRef(false);
   const frameRef = useRef(0);
   const snapRef = useRef(null);
   /** Road geometry we animate on (kept while remaining-route polylines refresh). */
   const animLineRef = useRef([]);
   const latestRouteRef = useRef([]);
+  const lastFixRef = useRef({ at: 0, pos: { lat: latitude, lng: longitude } });
   const onDisplayRef = useRef(onDisplayPosition);
   onDisplayRef.current = onDisplayPosition;
 
   const emitDisplay = (lat, lng, headingDeg) => {
-    onDisplayRef.current?.({
-      latitude: lat,
-      longitude: lng,
-      heading: headingDeg,
-    });
+    onDisplayRef.current?.({ latitude: lat, longitude: lng, heading: headingDeg });
   };
 
   // Create the marker once per map instance.
   useEffect(() => {
     const marker = L.marker([latitude, longitude], {
-      icon: buildVehicleIcon(kind, angleRef.current, iconSrc),
+      icon: buildVehicleIcon(kind, angleRef.current),
       zIndexOffset: 1000,
       keyboard: false,
     }).addTo(map);
@@ -338,126 +282,150 @@ export default function LiveVehicleMarker({
   }, [map]);
 
   useEffect(() => {
-    markerRef.current?.setIcon(buildVehicleIcon(kind, angleRef.current, iconSrc));
-  }, [kind, iconSrc]);
+    markerRef.current?.setIcon(buildVehicleIcon(kind, angleRef.current));
+  }, [kind]);
 
-  // External heading only when not road-following (road anim sets heading itself).
+  // Device heading is only a starting point; movement sets it afterwards.
   useEffect(() => {
-    const line = normalizeLine(routeLine);
-    if (line.length >= 2) return;
-    setMarkerHeading(markerRef.current, angleRef, heading);
-  }, [heading, routeLine]);
+    if (!facedRef.current && heading) setMarkerHeading(markerRef.current, angleRef, heading);
+  }, [heading]);
 
   useEffect(() => {
     markerRef.current?.setPopupContent(popupHtml || "");
   }, [popupHtml]);
 
-  // Lock a stable corridor for snapping. Only replace on dest change / hard off-route.
+  // Keep one corridor while the remaining route shrinks; adopt reroutes.
   useEffect(() => {
     const next = normalizeLine(routeLine);
     latestRouteRef.current = next;
-    if (next.length < 2) return;
-    if (!animLineRef.current.length) {
+    const cur = animLineRef.current;
+    if (next.length < 2 || !cur.length) {
       animLineRef.current = next;
       snapRef.current = null;
-      return;
+    } else {
+      const sameEnd = haversineM(cur[cur.length - 1], next[next.length - 1]) < 30;
+      const mid = next[Math.floor(next.length / 2)];
+      if (!sameEnd || snapToRoute(mid, cur).offsetM > SNAP_M) {
+        animLineRef.current = next;
+        snapRef.current = null;
+      } else if (snapToRoute(next[0], cur).offsetM > SNAP_M) {
+        // The driver went back past where this corridor began.
+        animLineRef.current = next;
+        snapRef.current = null;
+      }
     }
-    const curEnd = animLineRef.current[animLineRef.current.length - 1];
-    const nextEnd = next[next.length - 1];
-    const sameDest = haversineM(curEnd, nextEnd) < 120;
-    if (!sameDest) {
-      animLineRef.current = next;
-      snapRef.current = null;
+    if (!facedRef.current && animLineRef.current.length >= 2) {
+      const snap = snapToRoute(posRef.current, animLineRef.current);
+      const deg = snap.offsetM <= maxSnapOffsetM ? roadHeading(animLineRef.current, snap) : null;
+      if (deg != null) {
+        facedRef.current = true;
+        setMarkerHeading(markerRef.current, angleRef, deg);
+      }
     }
-  }, [routeLine]);
+  }, [routeLine, maxSnapOffsetM]);
 
-  // Glide along the locked road corridor (Uber). routeLine changes must NOT cancel this.
+  // Glide between fixes. routeLine changes must NOT cancel this.
   useEffect(() => {
     const marker = markerRef.current;
-    if (!marker || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return undefined;
+    if (!marker || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
 
     const gps = { lat: latitude, lng: longitude };
-    let line = animLineRef.current.length >= 2 ? animLineRef.current : normalizeLine(routeLine);
-    if (line.length >= 2 && !animLineRef.current.length) animLineRef.current = line;
+    const lastFix = lastFixRef.current;
+    const moved = haversineM(lastFix.pos, gps);
+    if (moved < 0.5) return;
+    const now0 = performance.now();
+    const gap = lastFix.at ? now0 - lastFix.at : 0;
+    lastFixRef.current = { at: now0, pos: gps };
 
-    let path;
+    const from = posRef.current;
+    let line = animLineRef.current;
+    let path = [from, gps];
+    let target = gps;
+    let facing = null;
+
     if (line.length >= 2) {
       let snap = snapToRoute(gps, line);
-      if ((!snap || snap.offsetM > maxSnapOffsetM) && latestRouteRef.current.length >= 2) {
-        // True off-route → adopt reroute corridor once.
-        line = latestRouteRef.current;
-        animLineRef.current = line;
-        snapRef.current = null;
+      if (snap.offsetM > maxSnapOffsetM && latestRouteRef.current.length >= 2) {
+        line = animLineRef.current = latestRouteRef.current;
         snap = snapToRoute(gps, line);
+        snapRef.current = null;
       }
-
-      if (snap && snap.offsetM <= maxSnapOffsetM * 1.35) {
-        const prevSnap = snapRef.current || snapToRoute(posRef.current, line) || snap;
-        // Never animate backward along the corridor.
-        const forward =
-          snap.distM >= (prevSnap.distM || 0) - 3
-            ? snap
-            : prevSnap;
-        snapRef.current = forward;
-        path = pathAlongRoute(line, prevSnap, forward);
+      if (snap.offsetM <= maxSnapOffsetM) {
+        const prev = snapToRoute(from, line);
+        const back = (snapRef.current || prev).distM - snap.distM;
+        // A jittery fix leaves the current glide running.
+        if (back > 0.5 && back <= JITTER_M) return;
+        snapRef.current = snap;
+        target = { lat: snap.lat, lng: snap.lng };
+        facing = roadHeading(line, snap);
+        const along = Math.abs(snap.distM - prev.distM);
+        // A route that doubles back can match the wrong pass.
+        const sane = along <= haversineM(prev, snap) * 3 + 100;
+        path =
+          prev.offsetM <= maxSnapOffsetM && sane
+            ? [from, ...pathAlongRoute(line, prev, snap)]
+            : [from, target];
       } else {
-        // Last resort: still don't teleport — ease toward GPS.
-        path = [posRef.current, gps];
+        snapRef.current = null;
       }
-    } else {
-      path = [posRef.current, gps];
     }
 
-    const samples = [];
+    const cap = Math.min(Math.max(Number(glideMs) || 900, 600), 8000);
+    if (isTeleport(moved, gap || cap)) {
+      cancelAnimationFrame(frameRef.current);
+      posRef.current = target;
+      marker.setLatLng([target.lat, target.lng]);
+      facedRef.current = facing != null;
+      if (facing != null) setMarkerHeading(marker, angleRef, facing);
+      emitDisplay(target.lat, target.lng, angleRef.current);
+      return;
+    }
+
+    const samples = [{ ...path[0], d: 0 }];
     let total = 0;
-    samples.push({ ...path[0], d: 0 });
     for (let i = 1; i < path.length; i++) {
-      total += haversineM(path[i - 1], path[i]);
+      const len = haversineM(path[i - 1], path[i]);
+      if (len < 0.01) continue;
+      total += len;
       samples.push({ ...path[i], d: total });
     }
-    if (total < 0.75) return undefined;
-
-    const start = performance.now();
-    // Pace by road distance so multi-km demo steps still follow every bend.
-    const duration = Math.max(
-      600,
-      Math.min(Math.max(Number(glideMs) || 900, 280 + total * 28), 8000)
-    );
+    if (total < 0.75) return;
     cancelAnimationFrame(frameRef.current);
 
-    const pointAtDistance = (dist) => {
+    // Fill the gap until the next fix so the vehicle keeps moving.
+    const duration = Math.max(600, Math.min(gap || cap, cap));
+
+    const pointAt = (dist) => {
       const d = Math.max(0, Math.min(total, dist));
-      for (let i = 1; i < samples.length; i++) {
-        if (samples[i].d >= d) {
-          const a = samples[i - 1];
-          const b = samples[i];
-          const span = Math.max(b.d - a.d, 0.01);
-          const u = (d - a.d) / span;
-          return {
-            lat: a.lat + (b.lat - a.lat) * u,
-            lng: a.lng + (b.lng - a.lng) * u,
-            heading: bearingDeg(a, b),
-          };
-        }
-      }
-      const last = samples[samples.length - 1];
-      const prev = samples[samples.length - 2] || last;
-      return { lat: last.lat, lng: last.lng, heading: bearingDeg(prev, last) };
+      let i = 1;
+      while (i < samples.length - 1 && samples[i].d < d) i++;
+      const a = samples[i - 1];
+      const b = samples[i];
+      const u = (d - a.d) / (b.d - a.d);
+      return { lat: a.lat + (b.lat - a.lat) * u, lng: a.lng + (b.lng - a.lng) * u };
     };
 
+    let before = now0;
     const step = (now) => {
-      const t = Math.min(1, (now - start) / duration);
-      const e = 1 - (1 - t) ** 2;
-      const cur = pointAtDistance(total * e);
-      posRef.current = { lat: cur.lat, lng: cur.lng };
+      const t = Math.max(0, Math.min(1, (now - now0) / duration));
+      const d = total * t;
+      const cur = pointAt(d);
+      posRef.current = cur;
       marker.setLatLng([cur.lat, cur.lng]);
-      setMarkerHeading(marker, angleRef, cur.heading);
-      emitDisplay(cur.lat, cur.lng, cur.heading);
+      if (total >= 4) {
+        // Look along a short stretch so tiny segments don't twitch the icon.
+        const a = pointAt(Math.min(d, total - 12));
+        const b = pointAt(Math.min(d, total - 12) + 12);
+        const turn = turnBetween(angleRef.current, bearingDeg(a, b));
+        const ease = facedRef.current ? Math.min(1, Math.max(0, now - before) / 220) : 1;
+        facedRef.current = true;
+        setMarkerHeading(marker, angleRef, angleRef.current + turn * ease);
+      }
+      before = now;
+      emitDisplay(cur.lat, cur.lng, angleRef.current);
       if (t < 1) frameRef.current = requestAnimationFrame(step);
     };
     frameRef.current = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frameRef.current);
-    // Intentionally omit routeLine — corridor lock is handled above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latitude, longitude, glideMs, maxSnapOffsetM]);
 
@@ -469,6 +437,12 @@ export default function LiveVehicleMarker({
  * After pickup this is pickup→drop-off, NOT the shrinking remaining line.
  */
 export function navigationRouteLine(route) {
+  const line = corridorOf(route);
+  if (!line || route.provider === "straight") return null;
+  return lineLength(normalizeLine(line)) >= MIN_ROAD_M ? line : null;
+}
+
+function corridorOf(route) {
   if (!route) return null;
   if (route.nav_line?.length > 1) return route.nav_line;
   if (route.phase === "to_dropoff") {
@@ -484,5 +458,5 @@ export function navigationRouteLine(route) {
 export function navigationDrawLine(route) {
   if (!route) return null;
   if (route.phase === "to_dropoff" && route.to_dropoff?.length > 1) return route.to_dropoff;
-  return navigationRouteLine(route);
+  return corridorOf(route);
 }

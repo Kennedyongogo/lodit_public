@@ -22,7 +22,6 @@ import { HOME, BRAND_LOGO_SRC } from "../components/Home/homeShared";
 import useLiveLocation from "../hooks/useLiveLocation";
 import LiveVehicleMarker, {
   fetchPrimaryVehicle,
-  vehicleIconFromVehicle,
   vehicleKindFromVehicle,
   navigationRouteLine,
   useTravelHeading,
@@ -98,7 +97,6 @@ export default function DriverMap() {
 
   const heading = useTravelHeading(location);
   const [vehicleKind, setVehicleKind] = useState("van");
-  const [vehicleIcon, setVehicleIcon] = useState(null);
   /** On-road display position from LiveVehicleMarker (Uber driver follow-cam). */
   const [displayPos, setDisplayPos] = useState(null);
   const { offers, active, refresh } = useDriverJobs({ enabled: ready });
@@ -127,7 +125,6 @@ export default function DriverMap() {
       .then((vehicle) => {
         if (cancelled || !vehicle) return;
         setVehicleKind(vehicleKindFromVehicle(vehicle));
-        setVehicleIcon(vehicleIconFromVehicle(vehicle));
       })
       .catch(() => {});
     return () => {
@@ -377,10 +374,8 @@ export default function DriverMap() {
                   latitude={location.latitude}
                   longitude={location.longitude}
                   kind={vehicleKind}
-                  iconSrc={vehicleIcon}
-                  heading={displayPos?.heading ?? heading}
-                  glideMs={5500}
-                  maxSnapOffsetM={220}
+                  heading={heading}
+                  glideMs={6000}
                   routeLine={navRouteLine}
                   onDisplayPosition={setDisplayPos}
                   popupHtml={`<div class="lodit-popup-badge lodit-popup-badge--driver">You · Driver</div><div class="lodit-popup-title">${
