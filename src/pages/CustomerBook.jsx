@@ -54,6 +54,16 @@ function isRodGoods(goodsOrName) {
   return /rod|rebar|round bar|metal bar/i.test(String(goodsOrName));
 }
 
+const BOOKING_ERROR = "We couldn't get quotes right now. Please try again in a moment.";
+
+/** Keeps internal server details away from customers. */
+function bookingError(res, data, fallback) {
+  const message = String(data?.message || "");
+  const internal =
+    res.status >= 500 || /python|traceback|estimator|enoent|sequelize/i.test(message);
+  return new Error(internal ? BOOKING_ERROR : message || fallback);
+}
+
 function SectionLabel({ step, title }) {
   return (
     <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
@@ -380,27 +390,44 @@ export default function CustomerBook() {
       });
       const reqData = await reqRes.json().catch(() => ({}));
       if (!reqRes.ok || !reqData.success) {
-        throw new Error(reqData.message || "Could not create transport request");
+        throw bookingError(reqRes, reqData, "Could not create transport request");
       }
       const requestId = reqData.data.id;
 
-      const cargoRes = await fetch(`/api/transport-requests/${requestId}/cargo-items`, {
-        method: "POST",
-        headers: sessionAuthHeaders(),
-        body: JSON.stringify({
-          item_name: cargoLabel,
-          description: form.cargo_description.trim() || null,
-          quantity: Number(form.quantity) || 1,
-          declared_weight_kg: weightToSend,
-          auto_estimate: true,
-        }),
-      });
-      const cargoData = await cargoRes.json().catch(() => ({}));
-      if (!cargoRes.ok || !cargoData.success) {
-        throw new Error(cargoData.message || "Could not add cargo");
+      const addCargo = async (autoEstimate) => {
+        const res = await fetch(`/api/transport-requests/${requestId}/cargo-items`, {
+          method: "POST",
+          headers: sessionAuthHeaders(),
+          body: JSON.stringify({
+            item_name: cargoLabel,
+            description: form.cargo_description.trim() || null,
+            quantity: Number(form.quantity) || 1,
+            declared_weight_kg: weightToSend,
+            auto_estimate: autoEstimate,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        return { res, data, item: res.ok && data.success ? data.data : null };
+      };
+
+      let cargo = await addCargo(true);
+      let cargoItem = cargo.item;
+      if (!cargoItem && cargo.res.status >= 500) {
+        // Quotes only need the declared weight, so carry on without an estimate.
+        // Reuse the item if it was saved, or the weight would count twice.
+        const savedRes = await fetch(`/api/transport-requests/${requestId}`, {
+          headers: sessionAuthHeaders({ json: false }),
+        });
+        const saved = await savedRes.json().catch(() => ({}));
+        const items = savedRes.ok ? saved.data?.cargo_items : null;
+        if (Array.isArray(items)) {
+          if (items.length) cargoItem = items[0];
+          else cargoItem = (cargo = await addCargo(false)).item;
+        }
       }
-      const cargoItemId = cargoData.data.id;
-      setEstimateInfo(cargoData.data.estimates?.[0] || estimateInfo);
+      if (!cargoItem) throw bookingError(cargo.res, cargo.data, "Could not add cargo");
+      const cargoItemId = cargoItem.id;
+      setEstimateInfo(cargoItem.estimates?.[0] || estimateInfo);
 
       if (photos.length) {
         const body = new FormData();
@@ -409,7 +436,7 @@ export default function CustomerBook() {
           method: "POST",
           headers: sessionAuthHeaders({ json: false }),
           body,
-        });
+        }).catch(() => null); // Quotes don't depend on the photos.
       }
 
       const matchRes = await fetch(`/api/transport-requests/${requestId}/match`, {
@@ -419,7 +446,7 @@ export default function CustomerBook() {
       });
       const matchData = await matchRes.json().catch(() => ({}));
       if (!matchRes.ok || !matchData.success) {
-        throw new Error(matchData.message || "No matching vehicles found");
+        throw bookingError(matchRes, matchData, "No matching vehicles found");
       }
 
       setTrip(matchData.data.trip);
@@ -445,7 +472,7 @@ export default function CustomerBook() {
       Swal.fire({
         icon: "error",
         title: "Matching failed",
-        text: error.message || "Try again",
+        text: error instanceof TypeError ? BOOKING_ERROR : error.message || "Try again",
         confirmButtonColor: HOME.gold,
       });
     } finally {
